@@ -1,0 +1,219 @@
+# faker-mcp Requirements
+
+This document captures what is true across all of faker-mcp: terminology, requirements, invariants (`I#`), decisions
+(`D#`), and open questions (`U#`). Numbering is shared across all journeys, so each new decision, question, or invariant
+takes the next available number regardless of which journey raised it. Everything here describes the current state of
+the system; git commit history tracks how rules changed (`git log --grep D7`). Never reuse or renumber an id (when
+`/dd-compact` removes resolved tombstones, a `Next ids` floor comment preserves monotonic numbering).
+
+Each journey's user-visible behavior lives in its acceptance criteria, which reference the rules below:
+
+- **Value generation:** CLI users, MCP clients, and library callers invoke any callable Faker method path with arguments, determinism controls, locale chains, count caps, and safe serialization ([acceptance criteria](docs/journeys/value-generation/acceptance-criteria.md)).
+- **Schema generation:** CLI users, MCP clients, and library callers resolve recursive schema templates with strict reference validation, literal handling, array repetition, cross-field references, and nesting-depth bounds *(planned)*.
+- **Catalog discovery:** CLI users, MCP clients, and library callers list available modules and methods and inspect tool, module, and method descriptions from resilient static metadata in text or JSON *(planned)*.
+- **CLI surface:** CLI users run the `faker` executable with strict fail-fast flag and argument parsing, file or stdin schema loading, configurable count caps, dual text/JSON output, and clean stdout/stderr exit behavior *(planned)*.
+- **MCP server:** MCP clients invoke the compact four-tool `faker-mcp` server over stdio or stateless Streamable HTTP with `outputSchema`, `structuredContent`, text blocks, and strict `isError: true` separation *(planned)*.
+- **Library and distribution:** Library callers import typed TypeScript APIs under Node.js 22 LTS and Bun, packaged for npm with `faker` and `faker-mcp` binaries plus optional standalone compiled binaries and Homebrew distribution *(planned)*.
+
+## Sources
+
+Links and pointers to the briefs, documents, designs, tickets, code, and people behind these requirements. Re-read any
+relevant source before making decisions on a topic it covers.
+
+- [README.md](README.md): existing `faker-cli` v0.2.1 overview, flags, examples, and installation.
+- [CHANGELOG.md](CHANGELOG.md): history of v0.1.0 through v0.2.1 capabilities and fixes.
+- [legacy/](legacy/): archived v0.2.1 Bun/TypeScript implementation (`legacy/src/`, `legacy/test/`, `legacy/CLAUDE.md`, `legacy/package.json`).
+- [website/](website/): VitePress documentation site (`website/usage.md`, `website/modules.md`, `website/guide/getting-started.md`).
+- [@faker-js/faker documentation](https://fakerjs.dev/): official Faker v10 API modules, localization (`allFakers`, `allLocales`, custom fallback chains), seeding (`number | number[]`), reference dates (`setDefaultRefDate`), and `helpers` module.
+- [zcaceres/gtasks-mcp](https://github.com/zcaceres/gtasks-mcp): reference multi-surface architecture (CLI + stdio/HTTP MCP server + shared core, text vs `--json` CLI output, `structuredContent` + text MCP responses, `isError: true` typed errors).
+- [zcaceres/markdownify-mcp](https://github.com/zcaceres/markdownify-mcp): reference `dd` multi-surface architecture (CLI + MCP server, concise single-line stderr errors with exit code 1, `isError: true` omitting `structuredContent`, strict fail-fast flag validation, compact tool surface).
+
+## Terminology
+
+This section defines the domain's ubiquitous language—the concepts that actors and domain rules refer to. Leave out
+internal helper names, infrastructure, scheduling, and plain persistence plumbing. Keep each entry to 1–2 plain-English
+sentences defining the concept without code identifiers, file paths, or copied refusal checklists (put durable rules in
+Requirements or Invariants and leaf details in code and tests). Documents, domain code, and harness commands must use
+these exact words; adding or changing a domain term requires user approval and is recorded directly here (no
+vocabulary-only `D#` needed). Cite relevant behavioral decisions or invariants when helpful (any legacy vocabulary-only
+`D#`s are folded into Terminology during `/dd-compact`). Mark inferred, unconfirmed terms as *(proposed)*. Mark computed
+nouns as *(derived)* and explain how they are calculated; derived nouns are never stored.
+
+### Actors
+
+- **CLI user:** a developer, script, or agent invoking the `faker` command-line tool in a terminal or shell pipeline (D1).
+- **MCP client:** an AI agent or host application invoking `faker-mcp` tools over stdio or stateless Streamable HTTP (D1, D11).
+- **Library caller:** TypeScript or JavaScript code importing and calling `faker-mcp` programmatically (D1, D7).
+
+### Nouns
+
+- **Catalog:** the set of `@faker-js/faker` v10 modules, callable methods (excluding callback-only helpers), parameter metadata, and supported locales (D10).
+- **Method path:** a canonical `<module>.<method>` identifier naming one callable method in the catalog, such as `person.firstName` (D10).
+- **Locale chain:** an ordered non-empty list of Faker locale codes used to resolve localized data with fallback, defaulting to `en` (D5).
+- **Generation options:** the per-request controls governing a generation run: batch count, optional single- or multi-integer seed, locale chain, reference date, and output format (D5, D8, D9).
+- **Schema template:** a JSON-compatible value whose method references, array-repetition rules, and cross-field references resolve into structured fake data while plain values pass through as literals (D4).
+- **Serialized output** *(derived)*: the final wire representation of generated values (`json`, `ndjson`, or RFC 4180 `csv`) or discovery results (readable text or structured JSON), computed from raw results with nested `BigInt` values stringified and `Date` values formatted as ISO 8601 (D2, I3).
+- **Method description** *(derived)*: the documented signature, parameter types, return type, summary, and CLI examples for the tool, a module, or a method, derived from the static catalog metadata (D2).
+
+### Verbs
+
+- **generate:** invoke a method path with optional positional arguments and generation options to produce one or more values (D5, D8, D9, D10).
+- **generate schema:** resolve a schema template with generation options into one or more structured values (D4, D6, D8, D9).
+- **list catalog:** enumerate all available modules or the callable methods within a specified module (D2, D10).
+- **describe:** inspect the tool overview, a module summary, or a method's detailed signature, parameters, return type, and examples (D2, D10).
+
+## External Systems
+
+Every external system this project interacts with, including time. Each system gets an in-memory mock in its integration
+module (see `AGENTS.md`). When an external system owns a calculation or rule, document it here as that system's
+behavior rather than as a `D#`.
+
+| System | What we need from it | Source |
+|---|---|---|
+| Clock | Current time when no explicit reference date is provided, so date methods remain deterministic in tests and scenarios | D5, D8 |
+| Faker engine (`@faker-js/faker` v10) | Built-in modules, locale dictionaries (`allFakers`, `allLocales`), PRNG seeding (`number \| number[]`), reference-date anchoring, and method execution | D5, D8, D10 |
+| Metadata catalog | Pre-generated static method metadata (parameters, types, return types, descriptions, examples) extracted from `@faker-js/faker` TypeScript definitions | D2, D10 |
+| Local filesystem and standard streams | Reading CLI schema files and `stdin` (`-`) when invoked from the CLI; never used by MCP | D6, I6 |
+| MCP transport | JSON-RPC message transport over stdio and stateless Streamable HTTP for MCP tool registration, invocation, and structured responses | D1, D2, D3, D11 |
+
+## Functional Requirements
+
+### Value generation
+
+- Invoke any callable `@faker-js/faker` v10 method path with zero, one, or multiple JSON-serializable positional arguments, using JSON-first parsing with raw-string fallback at text boundaries (D5, D10, D15).
+- Exclude callback-only helpers (such as `helpers.multiple` and `helpers.maybe`) from the catalog and allow `helpers.uniqueArray` only with a JSON array source rather than a callback function (D10).
+- Support per-request generation options: batch count (`1` up to the active cap), optional safe single-integer or non-empty multi-integer seed (base-10 integer literals at text boundaries), ordered locale fallback chain (validating supplied codes and automatically appending `en` and `base`), optional ISO 8601 reference date (defaulting to `Clock`), and output format (`json`, `ndjson`, or RFC 4180 `csv`) (D2, D5, D8, D9, D12, D13).
+- Serialize all Faker return values safely at any nesting depth, converting `Date` values to ISO 8601 strings and `BigInt` values to decimal strings, returning bare JSON when count is 1 and a JSON array when count is greater than 1, and formatting CSV with LF row separators, RFC 4180 escaping, union-of-keys headers for object batches, and JSON-encoded nested cells rather than `[object Object]` (D2, D13, D14, I3).
+
+### Schema generation
+
+- Resolve recursive schema templates containing Faker method references (including multi-argument calls), nested objects and arrays, per-field array repetition, and cross-field references while passing ordinary values through as literals (D4, D5, U1).
+- Validate any string matching a known module prefix (`<module>.<rest>`) or malformed call syntax strictly and fail fast on unknown methods or invalid arguments instead of silently returning a literal (D3, D4).
+- Enforce a maximum schema nesting depth bound to prevent runaway recursion (D9, I7, U2).
+- Accept schema templates from inline JSON, local file paths, or `stdin` (`-`) on the CLI, and accept inline structured schema data only on MCP with zero filesystem reads (D6, I6).
+
+### Catalog discovery
+
+- Enumerate all available Faker modules and the callable methods within any module via `list catalog` (D10).
+- Provide tool-level, module-level, and method-level descriptions (signature, parameter names and types, return type, summary, and CLI examples) derived from static catalog metadata generated reliably from `@faker-js/faker` TypeScript definitions (D2, D10).
+- Present CLI discovery output as readable text by default and structured JSON when `--json` is passed (D2, U4).
+
+### Multi-surface delivery (CLI, MCP, library)
+
+- Expose one shared functional core across the `faker` CLI binary, the `faker-mcp` stdio MCP server, the `faker-mcp --http` stateless Streamable HTTP MCP server, and programmatic TypeScript library exports (D1, D7, U3).
+- Expose a compact four-tool MCP surface (`generate`, `generate_schema`, `list_catalog`, `describe` or equivalent canonical names finalized in the MCP journey) where every tool declares an `outputSchema` and returns both `structuredContent` and backward-compatible text content blocks on success (D2, D11).
+- Reject unknown flags, extra positional arguments, invalid option values, invalid `FAKER_MAX_COUNT` startup configuration, and unknown modules or methods immediately across all surfaces (D3, D9).
+
+## Non-Functional Requirements
+
+- **Runtime and packaging:** Support Node.js 22 LTS and Bun, published to npm with `faker` and `faker-mcp` binaries and TypeScript library exports, while preserving optional standalone compiled binaries via `bun build --compile` and Homebrew distribution (D7).
+- **Determinism and isolation:** Construct an isolated Faker instance per request from that request's options so concurrent and sequential calls never share or leak mutable PRNG, locale, or reference-date state (D8, I1, I2).
+- **Resource bounds:** Cap batch counts via `FAKER_MAX_COUNT` with safe defaults of `100,000` for CLI and library and `1,000` for MCP, and bound schema recursion depth (D9, I7, U2).
+- **Stream and protocol hygiene:** Keep CLI `stdout` strictly free of error output (single concise error line to `stderr` with exit code `1`), keep MCP stdio `stdout` strictly free of non-JSON-RPC output, and omit `structuredContent` on every MCP `isError: true` response (D2, D3, I4, I5).
+- **MCP filesystem security:** Prohibit all local filesystem reads from MCP tool handlers across both stdio and stateless Streamable HTTP transports (D6, I6).
+
+## Invariants
+
+Conditions that must always hold regardless of how the system is used, the order of events, or what external systems
+send.
+
+**Status:** *Decided* invariants follow from a decision or requirement (listed in the Source column) or were confirmed
+directly by the user. *Proposed* invariants were inferred during implementation and still need confirmation.
+*Placeholder* invariants describe a temporary rule standing in for an undecided question and will change once that
+question is resolved.
+
+| # | Invariant | Source | Status |
+|---|---|---|---|
+| I1 | Given the same method path or schema template, arguments, locale chain, seed, reference date, and count, generation produces identical output across all surfaces (CLI, MCP, library) and independent of prior calls. | D1, D5, D8 | Decided |
+| I2 | No generation request mutates shared PRNG, locale, or reference-date state observable by any other request. | D8 | Decided |
+| I3 | Every generated value, including nested `Date` values (ISO 8601) and `BigInt` values (decimal strings), serializes cleanly without throwing or emitting `[object Object]`. | D2 | Decided |
+| I4 | In CLI mode, errors never appear on `stdout` and failures exit with code `1` after printing a single concise line to `stderr`; in MCP stdio mode, non-JSON-RPC text never appears on `stdout`. | D3 | Decided |
+| I5 | Every MCP error response sets `isError: true`, includes concise error text, and omits `structuredContent`. | D2, D3 | Decided |
+| I6 | The MCP server never reads files from the local filesystem when handling tool calls. | D6 | Decided |
+| I7 | Batch generation count never exceeds the active cap (`FAKER_MAX_COUNT` or surface default), and schema resolution never exceeds the configured nesting depth limit. | D9 | Decided |
+
+## Not Yet in Scope
+
+- Custom user-defined Faker modules, custom locale files, or runtime plugin loading (kept out of scope to preserve a predictable, self-contained catalog).
+- Direct output to files (such as `--output`) or database and SQL seeding adapters (users pipe CLI stdout to files or downstream tools instead).
+- Stateful MCP sessions that persist seed or locale across separate calls, or server-side stored/named schemas (conflicts with stateless per-request execution in D8).
+- Streaming chunked MCP tool responses beyond standard JSON-RPC responses.
+- Callback-requiring JavaScript Faker helpers (`helpers.multiple`, `helpers.maybe`, and the callback form of `helpers.uniqueArray`), which cannot be represented safely as JSON arguments (D10).
+
+## Decision Log
+
+### D1. Multi-surface architecture over a shared core
+
+- **Decided (2026-12-30):** One shared pure domain core is exposed through four surfaces: a local CLI (`faker`), a stdio MCP server (`faker-mcp`), a stateless Streamable HTTP MCP server (`faker-mcp --http`), and programmatic TypeScript library exports. Every surface shares the same generation, schema resolution, discovery, validation, and serialization rules rather than duplicating behavior per transport.
+
+### D2. Dual text and structured output contract
+
+- **Decided (2026-12-30):** CLI generation commands default to JSON output and support `--format json|ndjson|csv`, while CLI discovery commands (`--list`, `--describe`) default to human-readable text and accept `--json` for structured output. MCP tools always declare an `outputSchema` and return both `structuredContent` and backward-compatible text content blocks on success. This resolves the legacy contradiction where docs claimed JSON-only stdout while discovery and CSV commands printed non-JSON text.
+
+### D3. Strict fail-fast error handling
+
+- **Decided (2026-12-30):** Unknown flags, extra positional arguments, invalid option values, and unknown modules or methods fail fast rather than emitting warnings or falling back silently. CLI failures write a concise single-line actionable message to `stderr` and exit with code `1` without writing to `stdout`. MCP operational and validation failures return `isError: true` with concise text and omit `structuredContent`, and stdio mode never writes stray non-protocol text to `stdout`.
+
+### D4. Strict schema reference validation and rich templates
+
+- **Decided (2026-12-30):** Schema templates validate any string matching a known module prefix (`<module>.<rest>`) or malformed call syntax strictly and fail fast on unknown methods or invalid arguments, while ordinary strings pass through as literals. Schema templates also support nested structures, per-field array repetition, and cross-field references (exact template syntax for escapes, array repetition, and cross-field references will be settled during the schema journey).
+
+### D5. Full Faker v10 invocation and determinism controls
+
+- **Decided (2026-12-30):** Generation supports multi-argument method invocations across CLI, MCP, and schema calls, ordered locale fallback chains (using Faker's native locale fallback array), single-integer or multi-integer seeds, and ISO 8601 reference dates.
+
+### D6. Schema input boundaries across surfaces
+
+- **Decided (2026-12-30):** The CLI accepts schema templates from inline JSON, local file paths, or stdin (`-`). The MCP server (both stdio and Streamable HTTP) accepts schema templates strictly as inline structured input and never reads arbitrary files from the server filesystem.
+
+### D7. Runtime and distribution targets
+
+- **Decided (2026-12-30):** The project targets Node.js 22 LTS and Bun, publishing to npm with the `faker` CLI binary, the `faker-mcp` MCP server binary, and programmatic TypeScript library exports. Optional standalone compiled binaries via `bun build --compile` and Homebrew distribution remain supported alongside the npm package.
+
+### D8. Stateless per-request execution
+
+- **Decided (2026-12-30):** Every generation request across the CLI, MCP server, and TypeScript library runs against an isolated Faker instance constructed from that request's locale chain, seed, and reference date. No mutable PRNG, locale, or reference-date state is shared across sequential or concurrent requests.
+
+### D9. Configurable resource bounds
+
+- **Decided (2026-12-30):** Batch generation count is capped via `FAKER_MAX_COUNT`, defaulting to 100,000 on the CLI and library and 1,000 on the MCP server to protect agent context windows and server memory. Schema nesting depth is also bounded to prevent runaway recursion, and invalid limit environment values fail fast at startup.
+
+### D10. Callable Faker catalog eligibility
+
+- **Decided (2026-12-30):** All callable `@faker-js/faker` v10 module methods accepting JSON-serializable arguments are exposed in the catalog and invocable across all surfaces. Callback-only helpers (such as `helpers.multiple` and `helpers.maybe`) are excluded, and `helpers.uniqueArray` is permitted only with a JSON array source rather than a callback function.
+
+### D11. Compact MCP tool surface
+
+- **Decided (2026-12-30):** The MCP server exposes a compact four-tool surface covering single and batch value generation, schema template generation, module and method listing, and module or method description. Avoiding per-module or per-method tool registration keeps agent token overhead minimal.
+
+### D12. Locale chain fallback resolution
+
+- **Decided (2026-12-30):** Every custom `locale chain` validates all caller-supplied locale codes against the catalog (failing fast on unknown codes) and automatically appends `en` and `base` as deduplicated last-resort fallbacks, matching `@faker-js/faker`'s built-in `allFakers` behavior so methods without translations in the chosen locale still resolve cleanly.
+
+### D13. JSON batch cardinality and strict seed validation
+
+- **Decided (2026-12-30):** In `json` output format, `count = 1` serializes as the bare generated value and `count > 1` serializes as a JSON array. Seeds must be a safe integer (`-9007199254740991` to `9007199254740991`) or a non-empty array of safe integers, and text boundaries accept only base-10 integer literals—rejecting floats, `NaN`, `Infinity`, empty arrays, hex (`0x10`), scientific notation (`1e3`), and out-of-range integers that silently lose precision.
+
+### D14. CSV serialization format
+
+- **Decided (2026-12-30):** `csv` output uses LF (`\n`) row separators and RFC 4180 escaping for commas, double quotes, CR, and LF. Object batches emit a header row built from the union of keys across all rows in first-seen order, render `null` and `undefined` as empty cells, and serialize nested objects or arrays as JSON strings; scalar batches emit one value per line without a header row.
+
+### D15. Text-boundary argument parsing
+
+- **Decided (2026-12-30):** At text boundaries (CLI and harness), each raw argument string is parsed as JSON first so objects, arrays, numbers, booleans, null, and quoted strings become typed values, falling back to the raw string when JSON parsing fails so bare strings and regex patterns (such as `[A-Z]{5}`) work naturally. Programmatic surfaces (MCP and library) pass typed JSON values directly, and invalid arguments for the target method are rejected on invocation.
+
+## Undecided Questions
+
+| # | Question | Meanwhile |
+|---|---|---|
+| U1 | What exact schema template syntax should express literal escaping (for strings starting with `<module>.`), per-field array repetition, and cross-field references? (Settle in the schema generation journey.) | Plain dot-path resolution only; no escape/repeat/cross-ref syntax until schema journey design. |
+| U2 | What default maximum schema nesting depth should apply, and should it have an environment variable override alongside `FAKER_MAX_COUNT`? (Settle in the schema generation journey.) | Default maximum depth of 32 with no separate env override yet. |
+| U3 | What default bind host, port, and CORS/security settings should stateless Streamable HTTP MCP mode use? (Settle in the MCP server journey.) | Bind to `127.0.0.1` on port `3000` with no remote exposure by default. |
+| U4 | Should CLI discovery (`--list`, `--describe`) always emit deterministic plain text unless `--json` is passed (rather than TTY-dependent formatting), and should the legacy hidden `--info` alias be kept or dropped? (Settle in the catalog discovery / CLI journeys.) | Deterministic plain text by default, structured JSON only with `--json`, and drop `--info`. |
+
+### Resolved questions
+
+One-line pointers so older references to a `U#` still resolve to the decision that answered it.
+
+| # | Resolved by |
+|---|---|
