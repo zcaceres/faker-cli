@@ -1,0 +1,49 @@
+# Batch generation, count cap enforcement, JSON array cardinality, NDJSON, and RFC 4180 CSV output.
+
+# Multi-item JSON batch returns a JSON array while count 1 stays bare (VG-14, D2, D13, I3)
+> generate person.firstName --count 1 --seed 12345
+"Colton"
+> generate person.firstName --count 3 --seed 12345
+["Colton","Liana","Odell"]
+
+# NDJSON prints one valid JSON value per line for single and multi-item batches (VG-15, D2, I3)
+> generate person.firstName --count 1 --seed 12345 --format ndjson
+"Colton"
+> generate person.firstName --count 3 --seed 12345 --format ndjson
+"Colton"
+"Liana"
+"Odell"
+
+# Undefined return values serialize safely as JSON null instead of crashing or emitting empty lines (VG-14, VG-15, I3)
+> generate helpers.weightedArrayElement [{"weight":1}]
+null
+> generate helpers.weightedArrayElement [{"weight":1}] --count 2 --format ndjson
+null
+null
+
+# CSV prints headerless lines for scalar batches and header + rows for object batches (VG-16, D2, D14, I3)
+> generate person.firstName --count 2 --seed 12345 --format csv
+Colton
+Liana
+> generate airline.airline --count 2 --seed 12345 --format csv
+name,iataCode
+Vietnam Airlines,VN
+Delta Air Lines,DL
+
+# Active count cap enforcement and reset (VG-3, D3, D9, I7)
+> faker max-count 10
+10
+> generate person.firstName --count 11
+error: Count 11 exceeds maximum allowed (10).
+> reset
+the world is back to its fixtures
+
+# Strict refusals for invalid counts and unsupported output formats (VG-3, VG-7, D2, D3, D9, I7)
+> generate person.firstName --count 0
+error: Invalid count "0". Count must be a positive integer.
+> generate person.firstName --count -3
+error: Invalid count "-3". Count must be a positive integer.
+> generate person.firstName --count 2.5
+error: Invalid count "2.5". Count must be a positive integer.
+> generate person.firstName --format yaml
+error: Unknown format "yaml". Available: json, ndjson, csv.

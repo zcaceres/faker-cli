@@ -1,0 +1,39 @@
+# Positional arguments, text-boundary parsing, helpers.uniqueArray enforcement, and Faker runtime failures.
+
+# Single JSON options object and bare string/regex arguments at text boundaries (VG-12, D5, D10, D15)
+> generate number.int {"min":1,"max":10}
+10
+> generate person.firstName female
+"Floy"
+> generate helpers.fromRegExp [A-Z]{5}
+"YIEFO"
+
+# Multi-argument invocations including helpers.uniqueArray with an array source (VG-12, D5, D10, D15)
+> generate helpers.arrayElements ["cat","dog","mouse"] 2
+["cat","mouse"]
+> generate helpers.uniqueArray ["red","green","blue"] 2
+["green","red"]
+> generate helpers.mustache Hi-{{name}} {"name":"Ada"}
+"Hi-Ada"
+
+# Reject helpers.uniqueArray when first argument is missing or not a JSON array (VG-2, D3, D10)
+> generate helpers.uniqueArray
+error: Method "helpers.uniqueArray" requires a JSON array as its first argument.
+> generate helpers.uniqueArray not-an-array 2
+error: Method "helpers.uniqueArray" requires a JSON array as its first argument.
+> generate helpers.uniqueArray {"a":1} 2
+error: Method "helpers.uniqueArray" requires a JSON array as its first argument.
+
+# Faker runtime errors return concise single-line refusals naming the method path (VG-13, D3)
+> generate number.int {"min":100,"max":1}
+error: number.int failed: Max 1 should be greater than min 100.
+> generate date.between
+error: date.between failed: Cannot destructure property 'from' of 't' as it is undefined.
+
+# Simulated one-shot engine failure fails once and recovers on the next call (VG-13, D3)
+> faker fail-next simulated engine failure
+next faker execution will fail: simulated engine failure
+> generate person.firstName
+error: person.firstName failed: simulated engine failure
+> generate person.firstName
+"Colton"

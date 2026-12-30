@@ -1,0 +1,37 @@
+# Basic zero-argument value generation, Clock-anchored dates, safe JSON serialization, and strict refusals.
+
+# Anchor Clock so date methods are deterministic (VG-10, D5, D8, I1)
+> clock set 2025-01-01T00:00:00.000Z
+2025-01-01T00:00:00.000Z
+
+# Generate scalar, boolean, object, BigInt, and Date values as bare JSON (VG-11, VG-14, D2, D10, D13, I3)
+> generate person.firstName
+"Colton"
+> generate datatype.boolean
+false
+> generate airline.airline
+{"name":"Vietnam Airlines","iataCode":"VN"}
+> generate number.bigInt
+"312559676790126"
+> generate date.past
+"2024-12-06T05:44:51.004Z"
+
+# Advancing Clock shifts relative date output without changing the seed (VG-10, D5, D8, I1)
+> clock advance 1d
+2025-01-02T00:00:00.000Z
+> generate date.past
+"2024-12-07T05:44:51.004Z"
+
+# Strict refusals for malformed paths, unknown modules, unknown methods, and callback-only helpers (VG-1, D3, D10)
+> generate person
+error: Invalid method path "person". Expected format: module.method (e.g. person.firstName)
+> generate a.b.c
+error: Invalid method path "a.b.c". Expected format: module.method (e.g. person.firstName)
+> generate unknown.firstName
+error: Unknown module "unknown".
+> generate person.notAMethod
+error: Unknown method "person.notAMethod".
+> generate helpers.multiple
+error: Method "helpers.multiple" requires a callback function and is not callable.
+> generate helpers.maybe
+error: Method "helpers.maybe" requires a callback function and is not callable.

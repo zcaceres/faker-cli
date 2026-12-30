@@ -1,0 +1,61 @@
+# Deterministic single/multi-integer seeds, locale fallback chains, explicit ISO 8601 ref-dates, strict option refusals, and cross-request isolation.
+
+# Single-integer and multi-integer seeds repeat identically (VG-8, D5, D8, D13, I1)
+> generate person.firstName --seed 42
+"Nikita"
+> generate person.firstName --seed 42
+"Nikita"
+> generate person.firstName --seed 12,34,56
+"Charlie"
+> generate person.firstName --seed 12,34,56
+"Charlie"
+
+# Single locale and ordered locale chain with automatic en/base fallback (VG-9, D5, D12)
+> generate person.firstName --locale ja --seed 12345
+"和也"
+> generate person.firstName --locale de_CH,de --seed 12345
+"Edwin"
+> generate airline.airline --locale de_CH,de --seed 12345
+{"name":"Vietnam Airlines","iataCode":"VN"}
+
+# Explicit ISO 8601 reference date overrides Clock while omitted ref-date uses Clock (VG-10, D5, D8, I1)
+> clock
+2026-01-05T09:00:00.000Z
+> generate date.past --seed 12345 --ref-date 2025-01-01T00:00:00.000Z
+"2024-12-06T05:44:51.004Z"
+> generate date.past --seed 12345 --ref-date 0050-01-01T00:00:00Z
+"0049-12-06T07:26:12.174Z"
+> generate date.past --seed 12345
+"2025-12-10T16:26:12.174Z"
+
+# Cross-request isolation across interleaved seeds, locales, and reference dates (VG-17, D8, I1, I2)
+> generate person.firstName --seed 12345
+"Colton"
+> generate person.firstName --locale de --seed 99999
+"Luka"
+> generate person.firstName --seed 12345
+"Colton"
+
+# Strict refusals for invalid seeds, locale chains, reference dates, and unknown flags (VG-4, VG-5, VG-6, D3, D12, D13)
+> generate person.firstName --seed 1.5
+error: Invalid seed "1.5". Seed must be a safe integer or a non-empty list of safe integers.
+> generate person.firstName --seed []
+error: Invalid seed "[]". Seed must be a safe integer or a non-empty list of safe integers.
+> generate person.firstName --seed abc
+error: Invalid seed "abc". Seed must be a safe integer or a non-empty list of safe integers.
+> generate person.firstName --seed 9007199254740993
+error: Invalid seed "9007199254740993". Seed must be a safe integer or a non-empty list of safe integers.
+> generate person.firstName --seed 0x10
+error: Invalid seed "0x10". Seed must be a safe integer or a non-empty list of safe integers.
+> generate person.firstName --seed 1e3
+error: Invalid seed "1e3". Seed must be a safe integer or a non-empty list of safe integers.
+> generate person.firstName --locale de,xx_FAKE
+error: Unknown locale "xx_FAKE".
+> generate person.firstName --locale ""
+error: Invalid locale chain. Locale chain must contain at least one locale code.
+> generate date.past --ref-date not-a-date
+error: Invalid reference date "not-a-date". Expected ISO 8601 format (e.g. 2025-01-01T00:00:00.000Z).
+> generate date.past --ref-date 2025-02-30
+error: Invalid reference date "2025-02-30". Expected ISO 8601 format (e.g. 2025-01-01T00:00:00.000Z).
+> generate person.firstName --unknown-flag 1
+error: Unknown flag "--unknown-flag".
