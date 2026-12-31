@@ -1,7 +1,7 @@
 import type { Command } from '../command.ts';
 import { clock } from './clock.ts';
 import { faker } from './faker.ts';
-import { generate } from './generation.ts';
+import { generate, generateSchema } from './generation.ts';
 
 /**
  * Every harness command, by the name you type. Each context's domain commands live in `./<context>.ts`, and each
@@ -9,6 +9,7 @@ import { generate } from './generation.ts';
  */
 export const commands: Readonly<Record<string, Command>> = {
   generate,
+  'generate-schema': generateSchema,
   clock,
   faker,
 };

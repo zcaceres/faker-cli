@@ -1,0 +1,61 @@
+# SG-11, SG-19: resolve a flat object schema with zero-arg methods and pass-through literals
+> generate-schema {"name":"person.firstName","email":"internet.email","role":"admin","active":true,"score":42,"note":null}
+{"name":"Colton","email":"Warren_OKon96@gmail.com","role":"admin","active":true,"score":42,"note":null}
+
+# SG-11: resolve nested objects and arrays mixing method calls and literals
+> generate-schema {"user":{"name":"person.firstName","address":{"city":"location.city"}},"tags":["word.noun","static","word.adjective"]}
+{"user":{"name":"Colton","address":{"city":"New Merlin"}},"tags":["republican","static","quarrelsome"]}
+
+# SG-11: resolve non-object root schema templates (bare method string, array, literal)
+> generate-schema "person.firstName"
+"Colton"
+> generate-schema ["person.firstName","static"]
+["Colton","static"]
+> generate-schema 42
+42
+
+# SG-11: pass through plain dotted strings, prose with parentheses, internal whitespace, and unrelated $-prefixed keys
+> generate-schema {"$id":"https://example.com/user","domain":"example.com","label":"hello.world","org":"Acme (US)","spaced":"a   b"}
+{"$id":"https://example.com/user","domain":"example.com","label":"hello.world","org":"Acme (US)","spaced":"a   b"}
+
+# SG-12: unescape backslash-escaped known-module literals including doubled backslashes and multiline strings
+> generate-schema {"literalRef":"\\person.firstName","escapedBackslash":"\\\\person.firstName","multiline":"\\person.firstName\nsecondLine","dotted":"hello.world","name":"person.firstName"}
+{"literalRef":"person.firstName","escapedBackslash":"\\person.firstName","multiline":"person.firstName\nsecondLine","dotted":"hello.world","name":"Colton"}
+
+# SG-10, SG-19: anchor nested dates to Clock by default and serialize Date, BigInt, and nested objects safely
+> generate-schema {"createdAt":"date.past","id":"number.bigInt","airline":"airline.airline"}
+{"createdAt":"2025-12-10T16:26:12.174Z","id":"125596767901268","airline":{"name":"Thai Airways","iataCode":"TG"}}
+> clock set 2025-01-01T00:00:00.000Z
+2025-01-01T00:00:00.000Z
+> generate-schema {"createdAt":"date.past"}
+{"createdAt":"2024-12-06T05:44:51.004Z"}
+
+# SG-1: reject unknown method on a valid module prefix at root and nested paths
+> generate-schema "person.notAMethod"
+error: Unknown method "person.notAMethod".
+> generate-schema {"user":{"name":"person.notAMethod"}}
+error: Unknown method "person.notAMethod" at "user.name".
+
+# SG-1: reject invalid method path shape starting with a known module prefix
+> generate-schema {"name":"person.first.name"}
+error: Invalid method path "person.first.name" at "name". Expected format: module.method (e.g. person.firstName)
+> generate-schema {"name":"person."}
+error: Invalid method path "person." at "name". Expected format: module.method (e.g. person.firstName)
+
+# SG-1: reject excluded callback-only helper methods and zero-arg helpers.uniqueArray in schemas
+> generate-schema {"items":"helpers.multiple"}
+error: Method "helpers.multiple" at "items" requires a callback function and is not callable.
+> generate-schema "helpers.maybe"
+error: Method "helpers.maybe" requires a callback function and is not callable.
+> generate-schema "helpers.uniqueArray"
+error: Method "helpers.uniqueArray" requires a JSON array as its first argument.
+> generate-schema {"items":"helpers.uniqueArray"}
+error: Method "helpers.uniqueArray" at "items" requires a JSON array as its first argument.
+
+# SG-1, D3, I4: sanitize newlines inside refused schema values and keys to keep errors single-line
+> generate-schema {"bad":"person.firstName\nsecondLine"}
+error: Unknown method "person.firstName\nsecondLine" at "bad".
+
+# D3: reject malformed JSON input at the harness boundary
+> generate-schema {not-json}
+error: Invalid schema JSON. Expected a valid JSON value.

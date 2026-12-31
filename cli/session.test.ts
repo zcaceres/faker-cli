@@ -24,4 +24,48 @@ describe('a harness session', () => {
     expect(await session.exec('reset')).toEqual(['the world is back to its fixtures']);
     expect(await session.exec('clock')).toEqual(['2026-01-05T09:00:00.000Z']);
   });
+
+  it('preserves consecutive internal whitespace and handles JSON quoting edge cases', async () => {
+    const session = createSession();
+    expect(await session.exec('generate-schema {"text":"a   b","spaced":"hello   world"}')).toEqual([
+      '{"text":"a   b","spaced":"hello   world"}',
+    ]);
+    expect(await session.exec('generate-schema {"a": 1, "b": "x   y"}')).toEqual(['{"a":1,"b":"x   y"}']);
+    expect(await session.exec('generate-schema "a   b"')).toEqual(['"a   b"']);
+    expect(await session.exec('generate-schema {"quote":"a \\"  \\" b"}')).toEqual(['{"quote":"a \\"  \\" b"}']);
+    expect(await session.exec('generate-schema {} {}')).toEqual([
+      'error: Invalid schema JSON. Expected a valid JSON value.',
+    ]);
+  });
+
+  it('parses generation options flags on generate-schema and refuses missing or unknown flags (SG-7, SG-8, SG-19, SG-20, SG-21)', async () => {
+    const session = createSession();
+    expect(
+      await session.exec('generate-schema {"name":"person.firstName"} --count 2 --seed 42 --format ndjson'),
+    ).toEqual(['{"name":"Nikita"}', '{"name":"Chase"}']);
+    expect(await session.exec('generate-schema {"name":"person.firstName"} --count')).toEqual([
+      'error: Missing value for --count.',
+    ]);
+    expect(await session.exec('generate-schema {"name":"person.firstName"} --seed')).toEqual([
+      'error: Missing value for --seed.',
+    ]);
+    expect(await session.exec('generate-schema {"name":"person.firstName"} --locale')).toEqual([
+      'error: Missing value for --locale.',
+    ]);
+    expect(await session.exec('generate-schema {"name":"person.firstName"} --ref-date')).toEqual([
+      'error: Missing value for --ref-date.',
+    ]);
+    expect(await session.exec('generate-schema {"name":"person.firstName"} --format')).toEqual([
+      'error: Missing value for --format.',
+    ]);
+    expect(await session.exec('generate-schema {"name":"person.firstName"} --bogus 1')).toEqual([
+      'error: Unknown flag "--bogus".',
+    ]);
+    expect(await session.exec('generate-schema {"name":"person.firstName"} extra --seed 42')).toEqual([
+      'error: Invalid schema JSON. Expected a valid JSON value.',
+    ]);
+    expect(await session.exec('generate-schema --count 2')).toEqual([
+      'error: Invalid schema JSON. Expected a valid JSON value.',
+    ]);
+  });
 });
