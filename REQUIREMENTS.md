@@ -9,7 +9,7 @@ the system; git commit history tracks how rules changed (`git log --grep D7`). N
 Each journey's user-visible behavior lives in its acceptance criteria, which reference the rules below:
 
 - **Value generation:** CLI users, MCP clients, and library callers invoke any callable Faker method path with arguments, determinism controls, locale chains, count caps, and safe serialization ([acceptance criteria](docs/journeys/value-generation/acceptance-criteria.md)).
-- **Schema generation:** CLI users, MCP clients, and library callers resolve recursive schema templates with strict reference validation, literal handling, array repetition, cross-field references, and nesting-depth bounds *(planned)*.
+- **Schema generation:** CLI users, MCP clients, and library callers resolve recursive schema templates with strict reference validation, literal handling, array repetition, cross-field references, and nesting-depth bounds ([acceptance criteria](docs/journeys/schema-generation/acceptance-criteria.md)).
 - **Catalog discovery:** CLI users, MCP clients, and library callers list available modules and methods and inspect tool, module, and method descriptions from resilient static metadata in text or JSON *(planned)*.
 - **CLI surface:** CLI users run the `faker` executable with strict fail-fast flag and argument parsing, file or stdin schema loading, configurable count caps, dual text/JSON output, and clean stdout/stderr exit behavior *(planned)*.
 - **MCP server:** MCP clients invoke the compact four-tool `faker-mcp` server over stdio or stateless Streamable HTTP with `outputSchema`, `structuredContent`, text blocks, and strict `isError: true` separation *(planned)*.
@@ -87,9 +87,9 @@ behavior rather than as a `D#`.
 
 ### Schema generation
 
-- Resolve recursive schema templates containing Faker method references (including multi-argument calls), nested objects and arrays, per-field array repetition, and cross-field references while passing ordinary values through as literals (D4, D5, U1).
+- Resolve recursive schema templates containing Faker method references (including multi-argument string calls and structured call objects), backslash-escaped literals, nested objects and arrays, per-field array repetition, and cross-field references while passing ordinary JSON-compatible values through as literals and rejecting non-JSON programmatic values strictly (D4, D5, D16, D17, D18, D22).
 - Validate any string matching a known module prefix (`<module>.<rest>`) or malformed call syntax strictly and fail fast on unknown methods or invalid arguments instead of silently returning a literal (D3, D4).
-- Enforce a maximum schema nesting depth bound to prevent runaway recursion (D9, I7, U2).
+- Enforce a maximum schema nesting depth bound (default `32`, overridable via `FAKER_MAX_DEPTH`) and per-request repetition and resolved-node caps to prevent runaway recursion or combinatorial expansion (D9, D21, I7).
 - Accept schema templates from inline JSON, local file paths, or `stdin` (`-`) on the CLI, and accept inline structured schema data only on MCP with zero filesystem reads (D6, I6).
 
 ### Catalog discovery
@@ -108,7 +108,7 @@ behavior rather than as a `D#`.
 
 - **Runtime and packaging:** Support Node.js 22 LTS and Bun, published to npm with `faker` and `faker-mcp` binaries and TypeScript library exports, while preserving optional standalone compiled binaries via `bun build --compile` and Homebrew distribution (D7).
 - **Determinism and isolation:** Construct an isolated Faker instance per request from that request's options so concurrent and sequential calls never share or leak mutable PRNG, locale, or reference-date state (D8, I1, I2).
-- **Resource bounds:** Cap batch counts via `FAKER_MAX_COUNT` with safe defaults of `100,000` for CLI and library and `1,000` for MCP, and bound schema recursion depth (D9, I7, U2).
+- **Resource bounds:** Cap batch counts via `FAKER_MAX_COUNT` with safe defaults of `100,000` for CLI and library and `1,000` for MCP, cap schema nesting depth via `FAKER_MAX_DEPTH` (default `32`), and bound per-request total resolved schema nodes (`1,000,000` CLI/library, `50,000` MCP) (D9, D21, I7).
 - **Stream and protocol hygiene:** Keep CLI `stdout` strictly free of error output (single concise error line to `stderr` with exit code `1`), keep MCP stdio `stdout` strictly free of non-JSON-RPC output, and omit `structuredContent` on every MCP `isError: true` response (D2, D3, I4, I5).
 - **MCP filesystem security:** Prohibit all local filesystem reads from MCP tool handlers across both stdio and stateless Streamable HTTP transports (D6, I6).
 
@@ -130,7 +130,7 @@ question is resolved.
 | I4 | In CLI mode, errors never appear on `stdout` and failures exit with code `1` after printing a single concise line to `stderr`; in MCP stdio mode, non-JSON-RPC text never appears on `stdout`. | D3 | Decided |
 | I5 | Every MCP error response sets `isError: true`, includes concise error text, and omits `structuredContent`. | D2, D3 | Decided |
 | I6 | The MCP server never reads files from the local filesystem when handling tool calls. | D6 | Decided |
-| I7 | Batch generation count never exceeds the active cap (`FAKER_MAX_COUNT` or surface default), and schema resolution never exceeds the configured nesting depth limit. | D9 | Decided |
+| I7 | Batch generation count never exceeds the active cap (`FAKER_MAX_COUNT` or surface default), and schema resolution never exceeds the active nesting depth limit or per-request resolved-node cap. | D9, D21 | Decided |
 
 ## Not Yet in Scope
 
@@ -156,7 +156,7 @@ question is resolved.
 
 ### D4. Strict schema reference validation and rich templates
 
-- **Decided (2026-12-30):** Schema templates validate any string matching a known module prefix (`<module>.<rest>`) or malformed call syntax strictly and fail fast on unknown methods or invalid arguments, while ordinary strings pass through as literals. Schema templates also support nested structures, per-field array repetition, and cross-field references (exact template syntax for escapes, array repetition, and cross-field references will be settled during the schema journey).
+- **Decided (2026-12-30):** Schema templates validate any string matching a known module prefix (`<module>.<rest>`) or malformed call syntax strictly and fail fast on unknown methods or invalid arguments, while ordinary strings pass through as literals. Schema templates also support nested structures, per-field array repetition, and cross-field references (see D16, D17, and D18 for template syntax).
 
 ### D5. Full Faker v10 invocation and determinism controls
 
@@ -202,12 +202,38 @@ question is resolved.
 
 - **Decided (2026-12-30):** At text boundaries (CLI and harness), each raw argument string is parsed as JSON first so objects, arrays, numbers, booleans, null, and quoted strings become typed values, falling back to the raw string when JSON parsing fails so bare strings and regex patterns (such as `[A-Z]{5}`) work naturally. Programmatic surfaces (MCP and library) pass typed JSON values directly, and invalid arguments for the target method are rejected on invocation.
 
+### D16. Schema method calls and literal escaping
+
+- **Decided (2026-12-30):** A schema template accepts any valid JSON value at the root and invokes Faker methods via `module.method`, `module.method(arg1, arg2, ...)` (parsing comma-separated arguments as JSON with single bare-string fallback), or `{"$call": "module.method", "$args": [...]}`. When JSON argument parsing fails in a string call, bare-string fallback applies only when the text contains no double quotes, top-level commas, unbalanced delimiters, leading `{`, or single wrapping `[...]` array (so malformed JSON objects/arrays and missing-comma calls fail fast, while unquoted words and patterns like `female` or `[A-Z]{5}` pass through and single-class regexes use JSON quotes like `"[A-Z]"`). Any string starting with a known `<module>.` prefix or an unknown-module dotted call (`<ident>.<ident>(...)`) fails fast unless escaped with a leading backslash (`\person.fullName` yields `"person.fullName"` and `\\person.fullName` yields `"\person.fullName"`). Plain non-call dotted strings (such as `"hello.world"` or `"example.com"`) and ordinary prose containing parentheses pass through as literals.
+
+### D17. Schema array repetition directive
+
+- **Decided (2026-12-30):** Per-field array repetition inside a schema template uses a structured directive object `{"$repeat": N, "$item": <template>}` for fixed counts or `{"$repeat": {"min": M, "max": N}, "$item": <template>}` for random lengths at any nesting level. Each element resolves `$item` freshly against the request's isolated Faker instance.
+
+### D18. Schema cross-field references
+
+- **Decided (2026-12-30):** Cross-field references inside a schema template use double-brace `{{path}}` syntax within a generated record, while `\{{...}}` escapes literal double braces and empty (`{{}}`) or unclosed (`{{`) references fail fast. A bare `"{{path}}"` string preserves the referenced value's exact type, and `{{path}}` also resolves inside method call arguments. When embedded in a larger string, scalars interpolate naturally (`Date` as ISO 8601, `BigInt`/numbers/booleans as strings, `null` as `"null"`) and objects or arrays serialize as JSON strings (I3).
+
+### D19. Cross-field reference scoping and resolution order
+
+- **Decided (2026-12-30):** Cross-field `{{path}}` references resolve lexically from the nearest enclosing object (or `$repeat` item) outward to the record root, using dependency-ordered evaluation so forward references work regardless of key order. Missing target paths, invalid segments, and circular dependencies fail fast.
+
+### D20. Schema directive object strictness
+
+- **Decided (2026-12-30):** Only `$call`, `$args`, `$repeat`, and `$item` are reserved schema directive keys. Malformed directive objects, orphan `$args` or `$item` keys, or extra properties mixed into a directive object fail fast, while ordinary objects containing unrelated `$`-prefixed keys (such as `"$id"` or `"$schema"`) pass through as literal fields.
+
+### D21. Schema nesting depth and expansion bounds
+
+- **Decided (2026-12-30):** Schema templates enforce a maximum nesting depth defaulting to `32`, configurable via `FAKER_MAX_DEPTH` (failing fast on invalid startup values like `FAKER_MAX_COUNT`). Each `$repeat` count must be a non-negative safe integer up to the active `maxCount` (with `0 <= min <= max` for ranges), and schema resolution enforces a per-request total resolved-node cap defaulting to `1,000,000` on CLI/library and `50,000` on MCP. To prevent DAG or string-doubling amplification, copied or interpolated object/array subtrees count against the resolved-node cap and cumulative interpolated string output is bounded proportionally to `maxNodes` (`64` characters per node, `I7`).
+
+### D22. Strict JSON-only schema templates
+
+- **Decided (2026-12-30):** Programmatic callers must supply only JSON-compatible values (`null`, booleans, finite numbers, strings, arrays, and plain objects) anywhere in a `schema template`. Non-JSON values such as `undefined`, `NaN`, `Infinity`, `BigInt`, functions, symbols, or non-plain objects (`Date`, `Map`, `Set`, `RegExp`, or class instances) fail fast with a typed error rather than passing through or coercing silently, preserving identical behavior across CLI, MCP, and library (D3, D16, I1).
+
 ## Undecided Questions
 
 | # | Question | Meanwhile |
 |---|---|---|
-| U1 | What exact schema template syntax should express literal escaping (for strings starting with `<module>.`), per-field array repetition, and cross-field references? (Settle in the schema generation journey.) | Plain dot-path resolution only; no escape/repeat/cross-ref syntax until schema journey design. |
-| U2 | What default maximum schema nesting depth should apply, and should it have an environment variable override alongside `FAKER_MAX_COUNT`? (Settle in the schema generation journey.) | Default maximum depth of 32 with no separate env override yet. |
 | U3 | What default bind host, port, and CORS/security settings should stateless Streamable HTTP MCP mode use? (Settle in the MCP server journey.) | Bind to `127.0.0.1` on port `3000` with no remote exposure by default. |
 | U4 | Should CLI discovery (`--list`, `--describe`) always emit deterministic plain text unless `--json` is passed (rather than TTY-dependent formatting), and should the legacy hidden `--info` alias be kept or dropped? (Settle in the catalog discovery / CLI journeys.) | Deterministic plain text by default, structured JSON only with `--json`, and drop `--info`. |
 
@@ -217,3 +243,5 @@ One-line pointers so older references to a `U#` still resolve to the decision th
 
 | # | Resolved by |
 |---|---|
+| U1 | D16, D17, D18 |
+| U2 | D21 |
