@@ -10,7 +10,7 @@ Each journey's user-visible behavior lives in its acceptance criteria, which ref
 
 - **Value generation:** CLI users, MCP clients, and library callers invoke any callable Faker method path with arguments, determinism controls, locale chains, count caps, and safe serialization ([acceptance criteria](docs/journeys/value-generation/acceptance-criteria.md)).
 - **Schema generation:** CLI users, MCP clients, and library callers resolve recursive schema templates with strict reference validation, literal handling, array repetition, cross-field references, and nesting-depth bounds ([acceptance criteria](docs/journeys/schema-generation/acceptance-criteria.md)).
-- **Catalog discovery:** CLI users, MCP clients, and library callers list available modules and methods and inspect tool, module, and method descriptions from resilient static metadata in text or JSON *(planned)*.
+- **Catalog discovery:** CLI users, MCP clients, and library callers list available modules, methods, and locales, run keyword searches, and inspect tool, module, and method descriptions from resilient static metadata in deterministic plain text or structured JSON ([acceptance criteria](docs/journeys/catalog-discovery/acceptance-criteria.md)).
 - **CLI surface:** CLI users run the `faker` executable with strict fail-fast flag and argument parsing, file or stdin schema loading, configurable count caps, dual text/JSON output, and clean stdout/stderr exit behavior *(planned)*.
 - **MCP server:** MCP clients invoke the compact four-tool `faker-mcp` server over stdio or stateless Streamable HTTP with `outputSchema`, `structuredContent`, text blocks, and strict `isError: true` separation *(planned)*.
 - **Library and distribution:** Library callers import typed TypeScript APIs under Node.js 22 LTS and Bun, packaged for npm with `faker` and `faker-mcp` binaries plus optional standalone compiled binaries and Homebrew distribution *(planned)*.
@@ -52,15 +52,16 @@ nouns as *(derived)* and explain how they are calculated; derived nouns are neve
 - **Locale chain:** an ordered non-empty list of Faker locale codes used to resolve localized data with fallback, defaulting to `en` (D5).
 - **Generation options:** the per-request controls governing a generation run: batch count, optional single- or multi-integer seed, locale chain, reference date, and output format (D5, D8, D9).
 - **Schema template:** a JSON-compatible value whose method references, array-repetition rules, and cross-field references resolve into structured fake data while plain values pass through as literals (D4).
-- **Serialized output** *(derived)*: the final wire representation of generated values (`json`, `ndjson`, or RFC 4180 `csv`) or discovery results (readable text or structured JSON), computed from raw results with nested `BigInt` values stringified and `Date` values formatted as ISO 8601 (D2, I3).
-- **Method description** *(derived)*: the documented signature, parameter types, return type, summary, and CLI examples for the tool, a module, or a method, derived from the static catalog metadata (D2).
+- **Serialized output** *(derived)*: the final wire representation of generated values (`json`, `ndjson`, or RFC 4180 `csv`) or discovery results (deterministic plain text or structured JSON), computed from raw results with nested `BigInt` values stringified and `Date` values formatted as ISO 8601 (D2, D23, I3).
+- **Catalog listing** *(derived)*: the structured result of `list catalog`—available modules with one-line descriptions, callable methods within a module, supported locales, or sorted keyword-search matches—computed from the catalog and metadata (D2, D24).
+- **Method description** *(derived)*: the documented signature, parameter types, return type, summary, and CLI examples for the tool, a module, or a method, derived from the static catalog metadata (D2, D25).
 
 ### Verbs
 
 - **generate:** invoke a method path with optional positional arguments and generation options to produce one or more values (D5, D8, D9, D10).
 - **generate schema:** resolve a schema template with generation options into one or more structured values (D4, D6, D8, D9).
-- **list catalog:** enumerate all available modules or the callable methods within a specified module (D2, D10).
-- **describe:** inspect the tool overview, a module summary, or a method's detailed signature, parameters, return type, and examples (D2, D10).
+- **list catalog:** enumerate available modules, callable methods within a specified module, or supported locales, and optionally filter callable methods by case-insensitive keyword search (D2, D10, D24).
+- **describe:** inspect the tool overview, a module summary, or a method's detailed signature, parameters, return type, and examples (D2, D10, D25).
 
 ## External Systems
 
@@ -94,9 +95,9 @@ behavior rather than as a `D#`.
 
 ### Catalog discovery
 
-- Enumerate all available Faker modules and the callable methods within any module via `list catalog` (D10).
-- Provide tool-level, module-level, and method-level descriptions (signature, parameter names and types, return type, summary, and CLI examples) derived from static catalog metadata generated reliably from `@faker-js/faker` TypeScript definitions (D2, D10).
-- Present CLI discovery output as readable text by default and structured JSON when `--json` is passed (D2, U4).
+- Enumerate all available Faker modules, the callable methods within any module, and all supported locales, plus filter methods via case-insensitive keyword search through `list catalog` (D10, D24).
+- Provide structured tool-level, module-level, and method-level descriptions (signature, parameter names and types, return type, summary, and CLI examples) derived from resilient static catalog metadata extracted dynamically from `@faker-js/faker` TypeScript definitions (D2, D10, D25, D26).
+- Present discovery output as deterministic plain text by default (independent of TTY) and structured JSON when requested, dropping the legacy hidden `--info` alias (D2, D23).
 
 ### Multi-surface delivery (CLI, MCP, library)
 
@@ -230,12 +231,27 @@ question is resolved.
 
 - **Decided (2026-12-30):** Programmatic callers must supply only JSON-compatible values (`null`, booleans, finite numbers, strings, arrays, and plain objects) anywhere in a `schema template`. Non-JSON values such as `undefined`, `NaN`, `Infinity`, `BigInt`, functions, symbols, or non-plain objects (`Date`, `Map`, `Set`, `RegExp`, or class instances) fail fast with a typed error rather than passing through or coercing silently, preserving identical behavior across CLI, MCP, and library (D3, D16, I1).
 
+### D23. Deterministic discovery output format
+
+- **Decided (2026-12-31):** `list catalog` and `describe` always emit deterministic plain text by default regardless of TTY or terminal width, and emit structured JSON only when JSON output is explicitly requested (`--json` on CLI or JSON format programmatically). The legacy hidden `--info` alias is dropped in favor of `--describe`.
+
+### D24. Catalog listing and keyword search
+
+- **Decided (2026-12-31):** `list catalog` supports enumerating all available modules (with one-line descriptions), all callable methods within a specified module, all supported locale codes, and optional case-insensitive keyword search across module names, method names, and method descriptions. Keyword search may optionally be scoped to one module, empty or whitespace-only search queries fail fast (D3), and zero matches return an empty listing rather than an error.
+
+### D25. Structured description payloads and strict target refusals
+
+- **Decided (2026-12-31):** `describe` produces a structured description payload for three target levels—tool overview (omitted target), module overview (`<module>`), and method details (`<module>.<method>` including parameters, types, return type, summary, and CLI-formatted examples)—rendered consistently into deterministic plain text or JSON. Unknown modules, unknown methods, malformed dotted targets, and excluded callback-only helpers (`helpers.maybe`, `helpers.multiple`, per D10) fail fast with concise single-line guided errors, and `helpers.uniqueArray` notes its array-only first-argument requirement.
+
+### D26. Resilient static metadata extraction and parity
+
+- **Decided (2026-12-31):** Static method metadata is extracted from `@faker-js/faker` TypeScript definitions resolved dynamically from package exports rather than hardcoded chunk hashes, and verified for parity against all callable runtime catalog methods in automated tests. If a callable runtime method ever lacks a static entry in a loaded metadata catalog, discovery falls back gracefully to minimal signature info; if the metadata catalog source itself is unavailable or corrupt, `describe` and keyword search fail fast with a concise single-line error (D3).
+
 ## Undecided Questions
 
 | # | Question | Meanwhile |
 |---|---|---|
 | U3 | What default bind host, port, and CORS/security settings should stateless Streamable HTTP MCP mode use? (Settle in the MCP server journey.) | Bind to `127.0.0.1` on port `3000` with no remote exposure by default. |
-| U4 | Should CLI discovery (`--list`, `--describe`) always emit deterministic plain text unless `--json` is passed (rather than TTY-dependent formatting), and should the legacy hidden `--info` alias be kept or dropped? (Settle in the catalog discovery / CLI journeys.) | Deterministic plain text by default, structured JSON only with `--json`, and drop `--info`. |
 
 ### Resolved questions
 
@@ -245,3 +261,4 @@ One-line pointers so older references to a `U#` still resolve to the decision th
 |---|---|
 | U1 | D16, D17, D18 |
 | U2 | D21 |
+| U4 | D23 |
