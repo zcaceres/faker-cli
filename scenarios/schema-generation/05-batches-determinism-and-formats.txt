@@ -1,0 +1,85 @@
+# Schema batches, deterministic seeds, locale fallback chains, explicit ref-dates, JSON/NDJSON/CSV formats, strict option refusals, and cross-request isolation.
+
+# Single-integer and multi-integer seeds repeat identically (SG-8, D5, D8, D13, I1)
+> generate-schema {"name":"person.firstName","age":"number.int({\"min\":20,\"max\":40})"} --seed 42
+{"name":"Nikita","age":32}
+> generate-schema {"name":"person.firstName","age":"number.int({\"min\":20,\"max\":40})"} --seed 42
+{"name":"Nikita","age":32}
+> generate-schema {"name":"person.firstName","age":"number.int({\"min\":20,\"max\":40})"} --seed 12,34,56
+{"name":"Charlie","age":31}
+> generate-schema {"name":"person.firstName","age":"number.int({\"min\":20,\"max\":40})"} --seed 12,34,56
+{"name":"Charlie","age":31}
+
+# Single locale and ordered locale chain with automatic en/base fallback (SG-9, D5, D12)
+> generate-schema {"name":"person.firstName","airline":"airline.airline"} --locale ja --seed 12345
+{"name":"和也","airline":{"name":"Asiana Airlines","iataCode":"OZ"}}
+> generate-schema {"name":"person.firstName","airline":"airline.airline"} --locale de_CH,de --seed 12345
+{"name":"Edwin","airline":{"name":"Asiana Airlines","iataCode":"OZ"}}
+
+# Explicit ISO 8601 reference date overrides Clock while omitted ref-date uses Clock (SG-10, D5, D8, I1)
+> clock
+2026-01-05T09:00:00.000Z
+> generate-schema {"createdAt":"date.past"} --seed 12345 --ref-date 2025-01-01T00:00:00.000Z
+{"createdAt":"2024-12-06T05:44:51.004Z"}
+> generate-schema {"createdAt":"date.past"} --seed 12345
+{"createdAt":"2025-12-10T16:26:12.174Z"}
+
+# JSON cardinality: count 1 returns bare object, count > 1 returns JSON array (SG-19, D2, D13, I3)
+> generate-schema {"first":"person.firstName","email":"{{first}}@acme.io"} --count 1 --seed 12345 --format json
+{"first":"Colton","email":"Colton@acme.io"}
+> generate-schema {"first":"person.firstName","email":"{{first}}@acme.io"} --count 3 --seed 12345 --format json
+[{"first":"Colton","email":"Colton@acme.io"},{"first":"Liana","email":"Liana@acme.io"},{"first":"Odell","email":"Odell@acme.io"}]
+
+# NDJSON prints one valid JSON record per line (SG-20, D2, I3)
+> generate-schema {"first":"person.firstName","email":"{{first}}@acme.io"} --count 3 --seed 12345 --format ndjson
+{"first":"Colton","email":"Colton@acme.io"}
+{"first":"Liana","email":"Liana@acme.io"}
+{"first":"Odell","email":"Odell@acme.io"}
+
+# RFC 4180 CSV emits header + rows with JSON-encoded nested arrays and objects (SG-21, D2, D14, I3)
+> generate-schema {"name":"person.firstName","tags":{"$repeat":2,"$item":"word.noun"},"meta":{"role":"admin"}} --count 2 --seed 12345 --format csv
+name,tags,meta
+Colton,"[""creature"",""merit""]","{""role"":""admin""}"
+Merlin,"[""republican"",""pendant""]","{""role"":""admin""}"
+
+# Cross-request isolation across interleaved seeds and locales (SG-22, D8, I1, I2)
+> generate-schema {"name":"person.firstName"} --seed 12345
+{"name":"Colton"}
+> generate-schema {"name":"person.firstName"} --locale de --seed 99999
+{"name":"Luka"}
+> generate-schema {"name":"person.firstName"} --seed 12345
+{"name":"Colton"}
+
+# Per-request maxNodes cap applies across all records in a batch (D21, I7)
+> faker max-nodes 5
+5
+> generate-schema {"a":"person.firstName","b":"word.noun"} --count 2
+error: Schema expansion exceeds maximum resolved nodes (5).
+> reset
+the world is back to its fixtures
+
+# Active count cap enforcement and strict option refusals (SG-7, D2, D3, D9, D12, D13, I7)
+> faker max-count 10
+10
+> generate-schema {"name":"person.firstName"} --count 11
+error: Count 11 exceeds maximum allowed (10).
+> reset
+the world is back to its fixtures
+> generate-schema {"name":"person.firstName"} --count 0
+error: Invalid count "0". Count must be a positive integer.
+> generate-schema {"name":"person.firstName"} --seed 1.5
+error: Invalid seed "1.5". Seed must be a safe integer or a non-empty list of safe integers.
+> generate-schema {"name":"person.firstName"} --seed []
+error: Invalid seed "[]". Seed must be a safe integer or a non-empty list of safe integers.
+> generate-schema {"name":"person.firstName"} --locale de,xx_FAKE
+error: Unknown locale "xx_FAKE".
+> generate-schema {"name":"person.firstName"} --locale ""
+error: Invalid locale chain. Locale chain must contain at least one locale code.
+> generate-schema {"createdAt":"date.past"} --ref-date not-a-date
+error: Invalid reference date "not-a-date". Expected ISO 8601 format (e.g. 2025-01-01T00:00:00.000Z).
+> generate-schema {"name":"person.firstName"} --format yaml
+error: Unknown format "yaml". Available: json, ndjson, csv.
+> generate-schema {"name":"person.firstName"} --unknown-flag 1
+error: Unknown flag "--unknown-flag".
+> generate-schema {"name":"person.firstName"} --count
+error: Missing value for --count.

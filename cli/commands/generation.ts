@@ -1,6 +1,6 @@
 import type { GenerationOptions } from '../../src/generation/nouns.ts';
 import { serializedOutput } from '../../src/generation/queries.ts';
-import { generate as generatePlan } from '../../src/generation/verbs.ts';
+import { generate as generatePlan, generateSchema as generateSchemaPlan } from '../../src/generation/verbs.ts';
 import { parseBase10SafeInt, parseTextArgument } from '../../src/shared/parse.ts';
 import { err, ok, type Result } from '../../src/shared/types.ts';
 import type { Command } from '../command.ts';
@@ -51,25 +51,25 @@ const parseLocaleFlag = (raw: string): readonly string[] => {
   return raw.split(',');
 };
 
-const parseCommandArgs = (tokens: readonly string[]): Result<ParsedGenerateArgs, string> => {
-  const [methodPath, ...rest] = tokens;
-  if (methodPath === undefined) {
-    return err(`usage: ${generate.usage}`);
-  }
+type ParsedOptionTokens = {
+  readonly positional: readonly string[];
+  readonly options: GenerationOptions;
+};
 
-  const rawArgs: string[] = [];
+const parseOptionTokens = (tokens: readonly string[], allowPositional: boolean): Result<ParsedOptionTokens, string> => {
+  const positional: string[] = [];
   let count: number | undefined;
   let seed: number | readonly number[] | undefined;
   let localeChain: readonly string[] | undefined;
   let refDate: string | undefined;
   let format: string | undefined;
 
-  for (let i = 0; i < rest.length; i++) {
-    const token = rest[i];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
     if (token === undefined) continue;
 
     if (token === '--count') {
-      const value = rest[++i];
+      const value = tokens[++i];
       if (value === undefined) return err('Missing value for --count.');
       const parsedCount = parseCountFlag(value);
       if (!parsedCount.ok) return parsedCount;
@@ -78,7 +78,7 @@ const parseCommandArgs = (tokens: readonly string[]): Result<ParsedGenerateArgs,
     }
 
     if (token === '--seed') {
-      const value = rest[++i];
+      const value = tokens[++i];
       if (value === undefined) return err('Missing value for --seed.');
       const parsedSeed = parseSeedFlag(value);
       if (!parsedSeed.ok) return parsedSeed;
@@ -87,21 +87,21 @@ const parseCommandArgs = (tokens: readonly string[]): Result<ParsedGenerateArgs,
     }
 
     if (token === '--locale') {
-      const value = rest[++i];
+      const value = tokens[++i];
       if (value === undefined) return err('Missing value for --locale.');
       localeChain = parseLocaleFlag(value);
       continue;
     }
 
     if (token === '--ref-date') {
-      const value = rest[++i];
+      const value = tokens[++i];
       if (value === undefined) return err('Missing value for --ref-date.');
-      refDate = value;
+      refDate = stripEmptyQuotes(value);
       continue;
     }
 
     if (token === '--format') {
-      const value = rest[++i];
+      const value = tokens[++i];
       if (value === undefined) return err('Missing value for --format.');
       format = stripEmptyQuotes(value);
       continue;
@@ -111,7 +111,11 @@ const parseCommandArgs = (tokens: readonly string[]): Result<ParsedGenerateArgs,
       return err(`Unknown flag "${token}".`);
     }
 
-    rawArgs.push(token);
+    if (!allowPositional) {
+      return err('Invalid schema JSON. Expected a valid JSON value.');
+    }
+
+    positional.push(token);
   }
 
   const options: GenerationOptions = {
@@ -122,10 +126,22 @@ const parseCommandArgs = (tokens: readonly string[]): Result<ParsedGenerateArgs,
     ...(format !== undefined ? { format } : {}),
   };
 
+  return ok({ positional, options });
+};
+
+const parseCommandArgs = (tokens: readonly string[]): Result<ParsedGenerateArgs, string> => {
+  const [methodPath, ...rest] = tokens;
+  if (methodPath === undefined) {
+    return err(`usage: ${generate.usage}`);
+  }
+
+  const parsed = parseOptionTokens(rest, true);
+  if (!parsed.ok) return parsed;
+
   return ok({
     methodPath,
-    args: rawArgs.map(parseTextArgument),
-    options,
+    args: parsed.value.positional.map(parseTextArgument),
+    options: parsed.value.options,
   });
 };
 
@@ -146,6 +162,48 @@ export const generate: Command = {
     if (!planned.ok) return err(planned.error.message);
 
     const executed = world.faker.execute(planned.value);
+    if (!executed.ok) return err(executed.error.message);
+
+    const output = serializedOutput(executed.value, planned.value.format);
+    return ok(output === '' ? [] : output.split('\n'));
+  },
+};
+
+export const generateSchema: Command = {
+  kind: 'domain',
+  usage:
+    'generate-schema <json-template> [--count <N>] [--seed <int|int,int,...>] [--locale <code,code,...>] [--ref-date <ISO>] [--format <json|ndjson|csv>]',
+  summary: 'resolve a JSON schema template into structured fake data',
+  run: async (tokens, world) => {
+    const [rawJson, ...rest] = tokens;
+    if (rawJson === undefined) {
+      return err(`usage: ${generateSchema.usage}`);
+    }
+
+    let schema: unknown;
+    try {
+      schema = JSON.parse(rawJson);
+    } catch {
+      return err('Invalid schema JSON. Expected a valid JSON value.');
+    }
+
+    const parsed = parseOptionTokens(rest, false);
+    if (!parsed.ok) return parsed;
+
+    const catalog = world.faker.getCatalog();
+    const planned = generateSchemaPlan(
+      { schema, options: parsed.value.options },
+      {
+        catalog,
+        now: world.clock.now,
+        maxCount: world.faker.getMaxCount(),
+        maxDepth: world.faker.getMaxDepth(),
+        maxNodes: world.faker.getMaxNodes(),
+      },
+    );
+    if (!planned.ok) return err(planned.error.message);
+
+    const executed = world.faker.executeSchema(planned.value);
     if (!executed.ok) return err(executed.error.message);
 
     const output = serializedOutput(executed.value, planned.value.format);

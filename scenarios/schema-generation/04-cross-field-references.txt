@@ -1,0 +1,41 @@
+# SG-17: forward references, bare typed copy, and cross-field references inside method call arguments
+> generate-schema {"email":"internet.email({\"firstName\":\"{{first}}\",\"lastName\":\"{{last}}\"})","copyAge":"{{age}}","first":"person.firstName","last":"person.lastName","age":"number.int({\"min\":20,\"max\":40})"}
+{"email":"Colton_Mertz@yahoo.com","copyAge":35,"first":"Colton","last":"Mertz","age":35}
+
+# SG-17, I3: interpolate strings, dates, arbitrary-precision integers, null, and nested objects safely
+> generate-schema {"name":"person.firstName","created":"date.past","big":"number.bigInt","empty":null,"airline":"airline.airline","summary":"{{name}}|{{created}}|{{big}}|{{empty}}|{{airline}}"}
+{"name":"Colton","created":"2025-03-21T00:56:52.740Z","big":"596767901268897","empty":null,"airline":{"name":"Oman Air","iataCode":"WY"},"summary":"Colton|2025-03-21T00:56:52.740Z|596767901268897|null|{\"name\":\"Oman Air\",\"iataCode\":\"WY\"}"}
+
+# SG-17: resolve lexically scoped references inside $repeat items (sibling and outer root fields)
+> generate-schema {"domain":"acme.io","users":{"$repeat":2,"$item":{"first":"person.firstName","email":"{{first}}@{{domain}}"}}}
+{"domain":"acme.io","users":[{"first":"Colton","email":"Colton@acme.io"},{"first":"Liana","email":"Liana@acme.io"}]}
+
+# SG-17: traverse Faker-returned object fields and array indices via dot paths
+> generate-schema {"airline":"airline.airline","code":"{{airline.iataCode}}","tags":["word.noun","word.adjective"],"primaryTag":"{{tags.0}}"}
+{"airline":{"name":"Vietnam Airlines","iataCode":"VN"},"code":"VN","tags":["eyeliner","dental"],"primaryTag":"eyeliner"}
+
+# SG-17: resolve cross-object forward references regardless of top-level key order
+> generate-schema {"other":{"prefix":"{{user.name}}"},"user":{"email":"{{other.prefix}}-{{name}}@example.com","name":"person.firstName"}}
+{"other":{"prefix":"Colton"},"user":{"email":"Colton-Colton@example.com","name":"Colton"}}
+
+# SG-17: unescape backslash-escaped cross-field braces
+> generate-schema {"greeting":"Hello \\{{name}}","doubled":"Hello \\\\{{name}}","name":"person.firstName"}
+{"greeting":"Hello {{name}}","doubled":"Hello \\{{name}}","name":"Colton"}
+
+# SG-6: reject empty, unclosed, and empty-segment cross-field references at plan time
+> generate-schema {"x":"{{}}"}
+error: Malformed cross-field reference in "{{}}" at "x". Empty reference "{{}}".
+> generate-schema {"x":"hello {{firstName"}
+error: Malformed cross-field reference in "hello {{firstName" at "x". Unclosed "{{".
+> generate-schema {"x":"{{user..name}}"}
+error: Malformed cross-field reference "{{user..name}}" at "x". Reference path segments must be non-empty.
+
+# SG-18: reject missing reference targets, invalid segments, and circular dependencies
+> generate-schema {"x":"{{missing}}"}
+error: Unresolved cross-field reference "{{missing}}".
+> generate-schema {"tags":["a"],"x":"{{tags.5}}"}
+error: Unresolved cross-field reference "{{tags.5}}".
+> generate-schema {"a":"{{b}}","b":"{{a}}"}
+error: Circular cross-field reference detected: a -> b -> a.
+> generate-schema {"self":"{{self}}"}
+error: Circular cross-field reference detected: self -> self.

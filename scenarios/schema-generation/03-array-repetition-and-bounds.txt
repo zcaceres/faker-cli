@@ -1,0 +1,55 @@
+# SG-15: resolve fixed, nested, zero-count, range, and root-level $repeat directives freshly per item
+> generate-schema {"tags":{"$repeat":3,"$item":"word.noun"},"users":{"$repeat":2,"$item":{"name":"person.firstName","role":"member"}},"empty":{"$repeat":0,"$item":"word.noun"}}
+{"tags":["travel","eyeliner","contractor"],"users":[{"name":"Liana","role":"member"},{"name":"Odell","role":"member"}],"empty":[]}
+> generate-schema {"items":{"$repeat":{"min":1,"max":4},"$item":"word.adjective"}}
+{"items":["giving","dental","downright","odd"]}
+> generate-schema {"$repeat":2,"$item":"person.firstName"}
+["Colton","Liana"]
+
+# SG-4: reject malformed $repeat directives, missing or orphan $item, extra keys, bad counts, and inverted ranges
+> generate-schema {"x":{"$repeat":2}}
+error: Invalid $repeat directive at "x". Missing required "$item" template.
+> generate-schema {"x":{"$item":"word.noun"}}
+error: Invalid directive at "x". "$item" cannot be used without "$repeat".
+> generate-schema {"x":{"$repeat":2,"$item":"word.noun","extra":true}}
+error: Invalid $repeat directive at "x". Allowed keys: $repeat, $item.
+> generate-schema {"x":{"$repeat":-1,"$item":"word.noun"}}
+error: Invalid $repeat count "-1" at "x". Repeat count must be a non-negative integer.
+> generate-schema {"x":{"$repeat":1.5,"$item":"word.noun"}}
+error: Invalid $repeat count "1.5" at "x". Repeat count must be a non-negative integer.
+> generate-schema {"x":{"$repeat":{"min":5,"max":2},"$item":"word.noun"}}
+error: Invalid $repeat range at "x". "min" (5) must not exceed "max" (2).
+> generate-schema {"x":{"$repeat":{"min":1},"$item":"word.noun"}}
+error: Invalid $repeat range at "x". Expected {"min": <int>, "max": <int>}.
+> generate-schema {"x":{"$repeat":"3","$item":"word.noun"}}
+error: Invalid $repeat directive at "x". "$repeat" must be a non-negative integer or {"min": <int>, "max": <int>}.
+
+# SG-4, I7: enforce active maxCount cap on fixed and range $repeat directives
+> faker max-count 10
+10
+> generate-schema {"x":{"$repeat":11,"$item":"word.noun"}}
+error: Repeat count 11 at "x" exceeds maximum allowed (10).
+> generate-schema {"x":{"$repeat":{"min":1,"max":11},"$item":"word.noun"}}
+error: Repeat maximum 11 at "x" exceeds maximum allowed (10).
+
+# SG-5, I7: enforce active maxDepth nesting limit across objects, arrays, and $repeat directives
+> faker max-depth 4
+4
+> generate-schema {"a":{"b":{"c":{"d":1}}}}
+{"a":{"b":{"c":{"d":1}}}}
+> generate-schema {"a":{"b":{"c":{"d":{"e":1}}}}}
+error: Schema exceeds maximum nesting depth (4) at "a.b.c.d".
+> generate-schema [[[[[1]]]]]
+error: Schema exceeds maximum nesting depth (4) at "[0][0][0][0]".
+> generate-schema {"$repeat":1,"$item":{"$repeat":1,"$item":{"$repeat":1,"$item":{"$repeat":1,"$item":{"a":1}}}}}
+error: Schema exceeds maximum nesting depth (4) at "$item.$item.$item.$item".
+
+# SG-16, I7: enforce per-request resolved-node cap against nested $repeat expansion
+> faker max-nodes 20
+20
+> generate-schema {"$repeat":5,"$item":{"$repeat":5,"$item":"word.noun"}}
+error: Schema expansion exceeds maximum resolved nodes (20).
+> reset
+the world is back to its fixtures
+> generate-schema {"$repeat":2,"$item":"person.firstName"}
+["Colton","Liana"]

@@ -8,6 +8,53 @@ import { createWorld, type World } from './world.ts';
  */
 export type Session = { exec: (line: string) => Promise<string[]> };
 
+const tokenizeLine = (line: string): string[] => {
+  const tokens: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  let escaped = false;
+  let depth = 0;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === undefined) continue;
+
+    if (inQuotes) {
+      current += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inQuotes = false;
+      }
+      continue;
+    }
+
+    if (/\s/.test(ch) && depth === 0) {
+      if (current.length > 0) {
+        tokens.push(current);
+        current = '';
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === '{' || ch === '[') {
+      depth++;
+    } else if ((ch === '}' || ch === ']') && depth > 0) {
+      depth--;
+    }
+    current += ch;
+  }
+
+  if (current.length > 0) {
+    tokens.push(current);
+  }
+  return tokens;
+};
+
 export const createSession = ({
   connect = createWorld,
   commands = allCommands,
@@ -19,8 +66,10 @@ export const createSession = ({
 
   return {
     exec: async (line) => {
-      const [name, ...args] = line.trim().split(/\s+/);
-      if (!name || name.startsWith('#')) return [];
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) return [];
+      const [name, ...args] = tokenizeLine(trimmed);
+      if (!name) return [];
       if (name === 'help') return help(commands);
       if (name === 'reset') {
         world = connect();

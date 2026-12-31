@@ -1,0 +1,61 @@
+# SG-13: resolve string method calls with single, multi-argument, bare-string, and empty-paren calls
+> generate-schema {"age":"number.int({\"min\":18,\"max\":65})","picks":"helpers.arrayElements([\"cat\",\"dog\",\"mouse\"], 2)","code":"helpers.fromRegExp([A-Z]{5})","first":"person.firstName(female)","zeroArgParens":"person.lastName()"}
+{"age":62,"picks":["mouse","cat"],"code":"FOPZQ","first":"Madyson","zeroArgParens":"Adams-Breitenberg"}
+
+# SG-13: resolve structured $call / $args directives with complex typed arguments and helpers.uniqueArray
+> generate-schema {"age":{"$call":"number.int","$args":[{"min":18,"max":65}]},"unique":{"$call":"helpers.uniqueArray","$args":[["red","green","blue"],2]},"pattern":{"$call":"helpers.fromRegExp","$args":["[A-Z]{2}-[0-9]{3}"]},"emptyArgs":{"$call":"person.firstName"}}
+{"age":62,"unique":["green","blue"],"pattern":"FO-596","emptyArgs":"Obie"}
+
+# SG-2, SG-12, D16: backslash-escape unknown-module dotted calls while leaving ordinary prose untouched
+> generate-schema {"escaped":"\\persn.firstName()","doubled":"\\\\persn.firstName()","prose":"Acme (US)","name":"person.firstName"}
+{"escaped":"persn.firstName()","doubled":"\\persn.firstName()","prose":"Acme (US)","name":"Colton"}
+
+# SG-2: reject unclosed call parentheses, trailing characters, malformed JSON arguments, and unknown-module dotted calls
+> generate-schema {"x":"number.int(5"}
+error: Malformed call syntax "number.int(5" at "x". Expected closing ")".
+> generate-schema {"x":"number.int(5) extra"}
+error: Malformed call syntax "number.int(5) extra" at "x". Expected closing ")".
+> generate-schema {"x":"number.int({bad json})"}
+error: Invalid arguments in "number.int({bad json})" at "x". Expected valid JSON arguments or a single bare string.
+> generate-schema {"x":"helpers.arrayElements([bad json])"}
+error: Invalid arguments in "helpers.arrayElements([bad json])" at "x". Expected valid JSON arguments or a single bare string.
+> generate-schema {"x":"helpers.arrayElements([\"a\"], {bad})"}
+error: Invalid arguments in "helpers.arrayElements(["a"], {bad})" at "x". Expected valid JSON arguments or a single bare string.
+> generate-schema {"x":"helpers.arrayElements([\"a\", \"b\"] 2)"}
+error: Invalid arguments in "helpers.arrayElements(["a", "b"] 2)" at "x". Expected valid JSON arguments or a single bare string.
+> generate-schema {"x":"number.int(1e400)"}
+error: Invalid schema value at "x.$args[0]". Schema templates must contain only JSON-compatible values.
+> generate-schema {"x":"helpers.arrayElement([1e400])"}
+error: Invalid schema value at "x.$args[0][0]". Schema templates must contain only JSON-compatible values.
+> generate-schema {"x":"persn.firstName()"}
+error: Unknown module "persn" at "x".
+
+# SG-3: reject malformed $call directives, non-array $args, orphan $args, and extra keys
+> generate-schema {"x":{"$call":123}}
+error: Invalid $call directive at "x". "$call" must be a method path string.
+> generate-schema {"x":{"$call":"person.notAMethod"}}
+error: Unknown method "person.notAMethod" at "x".
+> generate-schema {"x":{"$call":"helpers.multiple"}}
+error: Method "helpers.multiple" at "x" requires a callback function and is not callable.
+> generate-schema {"x":{"$call":"number.int","$args":{"min":1}}}
+error: Invalid $call directive at "x". "$args" must be an array.
+> generate-schema {"x":{"$call":"person.firstName","extra":true}}
+error: Invalid $call directive at "x". Allowed keys: $call, $args.
+> generate-schema {"x":{"$args":[1,2]}}
+error: Invalid directive at "x". "$args" cannot be used without "$call".
+
+# SG-13: reject helpers.uniqueArray with non-array first argument in string calls and $call directives
+> generate-schema {"items":"helpers.uniqueArray(not-an-array)"}
+error: Method "helpers.uniqueArray" at "items" requires a JSON array as its first argument.
+> generate-schema {"items":{"$call":"helpers.uniqueArray","$args":["not-an-array",2]}}
+error: Method "helpers.uniqueArray" at "items" requires a JSON array as its first argument.
+
+# SG-14: refuse cleanly on Faker engine runtime errors and simulated engine failures
+> generate-schema {"when":"date.between"}
+error: date.between failed: Cannot destructure property 'from' of 't' as it is undefined.
+> faker fail-next engine unavailable
+next faker execution will fail: engine unavailable
+> generate-schema {"name":"person.firstName"}
+error: generate schema failed: engine unavailable
+> generate-schema {"name":"person.firstName"}
+{"name":"Colton"}
