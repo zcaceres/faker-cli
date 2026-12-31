@@ -1,23 +1,5 @@
+import { normalizeForJson } from '../shared/normalize.ts';
 import type { OutputFormat } from './nouns.ts';
-
-const normalizeValue = (value: unknown): unknown => {
-  if (typeof value === 'bigint') return value.toString();
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
-  if (Array.isArray(value)) return value.map(normalizeValue);
-  if (typeof value === 'object' && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value)) {
-      Object.defineProperty(out, key, {
-        value: normalizeValue(entry),
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
-    }
-    return out;
-  }
-  return value;
-};
 
 const isPlainObject = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -33,7 +15,7 @@ const csvEscape = (value: unknown): string => {
 
 const serializeCsv = (values: readonly unknown[]): string => {
   if (values.length === 0) return '';
-  const normalized = values.map(normalizeValue);
+  const normalized = values.map(normalizeForJson);
 
   if (normalized.every(isPlainObject)) {
     const headers: string[] = [];
@@ -60,8 +42,9 @@ const serializeCsv = (values: readonly unknown[]): string => {
 };
 
 const serializeJsonValue = (value: unknown): string => {
-  const normalized = normalizeValue(value);
-  return normalized === undefined ? 'null' : JSON.stringify(normalized);
+  const normalized = normalizeForJson(value);
+  const serialized = JSON.stringify(normalized);
+  return serialized === undefined ? 'null' : serialized;
 };
 
 export const serializedOutput = (values: readonly unknown[], format: OutputFormat): string => {
