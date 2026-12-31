@@ -8,6 +8,7 @@
   },
   "scripts": {
     "harness": "node --disable-warning=ExperimentalWarning cli/main.ts",
+    "generate-metadata": "node --disable-warning=ExperimentalWarning scripts/generate-metadata.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
