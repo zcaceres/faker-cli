@@ -24,6 +24,8 @@ export const parseBase10SafeInt = (raw: string): number | undefined => {
   return parsed;
 };
 
+const sanitizeInline = (raw: string): string => raw.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+
 /**
  * Parses the FAKER_MAX_COUNT environment variable strictly with a surface-specific fallback when unset (D3, D9).
  */
@@ -31,7 +33,19 @@ export const parseMaxCountEnv = (raw: string | undefined, fallback: number): Res
   if (raw === undefined) return ok(fallback);
   const parsed = parseBase10SafeInt(raw);
   if (parsed === undefined || parsed < 1) {
-    return err(`Invalid FAKER_MAX_COUNT "${raw}". Must be a positive integer.`);
+    return err(`Invalid FAKER_MAX_COUNT "${sanitizeInline(raw)}". Must be a positive integer.`);
+  }
+  return ok(parsed);
+};
+
+/**
+ * Parses the FAKER_MAX_DEPTH environment variable strictly with a default fallback when unset (D3, D21).
+ */
+export const parseMaxDepthEnv = (raw: string | undefined, fallback: number): Result<number, string> => {
+  if (raw === undefined) return ok(fallback);
+  const parsed = parseBase10SafeInt(raw);
+  if (parsed === undefined || parsed < 1) {
+    return err(`Invalid FAKER_MAX_DEPTH "${sanitizeInline(raw)}". Must be a positive integer.`);
   }
   return ok(parsed);
 };

@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { parseMaxCountEnv, parseTextArgument } from './parse.ts';
+import { parseMaxCountEnv, parseMaxDepthEnv, parseTextArgument } from './parse.ts';
 
 describe('parseTextArgument (D15)', () => {
   it('parses valid JSON objects, arrays, numbers, booleans, null, and quoted strings', () => {
@@ -54,6 +54,10 @@ describe('parseMaxCountEnv (D9)', () => {
         error: `Invalid FAKER_MAX_COUNT "${bad}". Must be a positive integer.`,
       });
     }
+    expect(parseMaxCountEnv('10\r\n20', 1_000)).toEqual({
+      ok: false,
+      error: 'Invalid FAKER_MAX_COUNT "10\\r\\n20". Must be a positive integer.',
+    });
   });
 
   it('D9 property: positive base-10 safe integers succeed while non-positive, non-base-10, padded, float, and unsafe strings fail', async () => {
@@ -85,6 +89,49 @@ describe('parseMaxCountEnv (D9)', () => {
       fc.property(invalidEnvArb, (bad) => {
         const res = parseMaxCountEnv(bad, 1_000);
         expect(res.ok).toBe(false);
+      }),
+      { numRuns: 150 },
+    );
+  });
+});
+
+describe('parseMaxDepthEnv (D21)', () => {
+  it('parses FAKER_MAX_DEPTH strictly with fallback when unset', () => {
+    expect(parseMaxDepthEnv(undefined, 32)).toEqual({ ok: true, value: 32 });
+    expect(parseMaxDepthEnv('64', 32)).toEqual({ ok: true, value: 64 });
+    for (const bad of ['', '0', '-1', '2.5', 'abc', '0x10', '9007199254740993']) {
+      expect(parseMaxDepthEnv(bad, 32)).toEqual({
+        ok: false,
+        error: `Invalid FAKER_MAX_DEPTH "${bad}". Must be a positive integer.`,
+      });
+    }
+    expect(parseMaxDepthEnv('10\n20', 32)).toEqual({
+      ok: false,
+      error: 'Invalid FAKER_MAX_DEPTH "10\\n20". Must be a positive integer.',
+    });
+  });
+
+  it('D21 property: positive base-10 safe integers succeed while invalid strings fail', async () => {
+    await fc.assert(
+      fc.property(fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER }), (n) => {
+        expect(parseMaxDepthEnv(String(n), 32)).toEqual({ ok: true, value: n });
+      }),
+      { numRuns: 150 },
+    );
+
+    const invalidEnvArb = fc.oneof(
+      fc.integer({ min: -100_000, max: 0 }).map(String),
+      fc
+        .double({ noNaN: true, noDefaultInfinity: true })
+        .filter((n) => !Number.isInteger(n))
+        .map(String),
+      fc.integer({ min: 1, max: 100_000 }).map((n) => `0x${n.toString(16)}`),
+      fc.constantFrom('', ' ', 'NaN', 'Infinity', 'abc', '1e2', '+32', ' 32', '32 '),
+    );
+
+    await fc.assert(
+      fc.property(invalidEnvArb, (bad) => {
+        expect(parseMaxDepthEnv(bad, 32).ok).toBe(false);
       }),
       { numRuns: 150 },
     );

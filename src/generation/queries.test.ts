@@ -253,4 +253,15 @@ describe('serializedOutput query (VG-14, I3)', () => {
       { numRuns: 150 },
     );
   });
+
+  it('always returns a JSON string even for non-JSON values like functions or symbols (I3)', () => {
+    const fn = () => 'hi';
+    const sym = Symbol('s');
+
+    expect(serializedOutput([fn], 'json')).toBe('null');
+    expect(serializedOutput([sym], 'json')).toBe('null');
+    expect(serializedOutput([fn, sym], 'ndjson')).toBe('null\nnull');
+    expect(typeof serializedOutput([fn], 'csv')).toBe('string');
+    expect(typeof serializedOutput([sym], 'csv')).toBe('string');
+  });
 });
