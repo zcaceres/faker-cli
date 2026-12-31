@@ -68,4 +68,89 @@ describe('a harness session', () => {
       'error: Invalid schema JSON. Expected a valid JSON value.',
     ]);
   });
+
+  it('runs list-catalog with modules, methods, locales, text/json output, and strict flag refusals (CD-1, CD-2, CD-4, CD-9, CD-10, CD-11, CD-16)', async () => {
+    const session = createSession();
+    const datatypeText = await session.exec('list-catalog datatype');
+    expect(datatypeText).toEqual(['datatype (1 method):', '  boolean']);
+
+    const localesText = await session.exec('list-catalog --locales');
+    expect(localesText[0]).toBe('Locales (77):');
+    expect(localesText).toContain('  en');
+    expect(localesText).toContain('  ja');
+
+    expect(await session.exec('list-catalog airline --json --format text')).toEqual([
+      'error: Cannot combine --json with --format.',
+    ]);
+    expect(await session.exec('list-catalog airline extra')).toEqual(['error: Unexpected argument "extra".']);
+    expect(await session.exec('list-catalog -l')).toEqual(['error: Unknown flag "-l".']);
+    expect(await session.exec('list-catalog -')).toEqual(['error: Unknown flag "-".']);
+    expect(await session.exec('list-catalog --format ""')).toEqual([
+      'error: Unknown format "". Available: text, json.',
+    ]);
+  });
+
+  it('runs describe for tool, module, and method targets with strict flag refusals (CD-4, CD-5, CD-6, CD-13, CD-14, CD-15, CD-16)', async () => {
+    const session = createSession();
+    const toolJson = await session.exec('describe --json');
+    expect(toolJson).toHaveLength(1);
+    const parsedTool: unknown = JSON.parse(toolJson[0] ?? '');
+    expect(typeof parsedTool).toBe('object');
+    if (typeof parsedTool === 'object' && parsedTool !== null) {
+      expect(Reflect.get(parsedTool, 'kind')).toBe('tool');
+      expect(Reflect.get(parsedTool, 'moduleCount')).toBe(27);
+      expect(Reflect.get(parsedTool, 'methodCount')).toBe(260);
+    }
+
+    expect(await session.exec('describe airline --json --format text')).toEqual([
+      'error: Cannot combine --json with --format.',
+    ]);
+    expect(await session.exec('describe airline extra')).toEqual(['error: Unexpected argument "extra".']);
+    expect(await session.exec('describe ""')).toEqual([
+      'error: Invalid target "". Expected <module> or <module.method>.',
+    ]);
+    expect(await session.exec('describe "   "')).toEqual([
+      'error: Invalid target "   ". Expected <module> or <module.method>.',
+    ]);
+    expect(await session.exec('describe --format "   "')).toEqual([
+      'error: Unknown format "   ". Available: text, json.',
+    ]);
+    expect(await session.exec('list-catalog "   "')).toEqual(['error: Unknown module "   ".']);
+  });
+
+  it('supports list-catalog --search and metadata world commands with strict error handling (CD-2, CD-3, CD-7, CD-8, CD-12, CD-15)', async () => {
+    const session = createSession();
+    expect(await session.exec('list-catalog --search "credit card" --json')).toEqual([
+      '{"kind":"search","query":"credit card","matches":[{"methodPath":"finance.creditCardCVV","description":"Generates a random credit card CVV."},{"methodPath":"finance.creditCardIssuer","description":"Returns a random credit card issuer."},{"methodPath":"finance.creditCardNumber","description":"Generates a random credit card number."},{"methodPath":"helpers.replaceCreditCardSymbols","description":"Replaces the symbols and patterns in a credit card schema including Luhn checksum."}]}',
+    ]);
+    expect(await session.exec('metadata')).toEqual([
+      'error: usage: metadata fail-next <message> | metadata omit <module.method>',
+    ]);
+    expect(await session.exec('metadata bogus')).toEqual([
+      'error: usage: metadata fail-next <message> | metadata omit <module.method>',
+    ]);
+    expect(await session.exec('metadata omit')).toEqual([
+      'error: usage: metadata fail-next <message> | metadata omit <module.method>',
+    ]);
+    expect(await session.exec('metadata fail-next')).toEqual([
+      'error: usage: metadata fail-next <message> | metadata omit <module.method>',
+    ]);
+
+    await session.exec('metadata fail-next armed failure');
+    expect(await session.exec('list-catalog --search email --format yaml')).toEqual([
+      'error: Unknown format "yaml". Available: text, json.',
+    ]);
+    expect(await session.exec('list-catalog fakemod --search email')).toEqual(['error: Unknown module "fakemod".']);
+    expect(await session.exec('describe --format yaml')).toEqual([
+      'error: Unknown format "yaml". Available: text, json.',
+    ]);
+    expect(await session.exec('describe fakemod')).toEqual(['error: Unknown module "fakemod".']);
+    expect(await session.exec('describe person.first.name')).toEqual([
+      'error: Invalid target "person.first.name". Expected <module> or <module.method>.',
+    ]);
+    expect(await session.exec('describe helpers.multiple')).toEqual([
+      'error: Method "helpers.multiple" requires a callback function and is not callable.',
+    ]);
+    expect(await session.exec('describe airline.seat')).toEqual(['error: Metadata catalog failed: armed failure']);
+  });
 });

@@ -1,0 +1,89 @@
+# Listing modules, callable module methods, and supported locales in deterministic text and JSON formats.
+
+# CD-9, CD-16: list all available modules in sorted order as deterministic plain text by default
+> list-catalog
+Modules (27):
+  airline   Airlines, airports, and flight data
+  animal    Animal types and breeds
+  book      Books, authors, genres, publishers
+  color     Colors in various formats (hex, rgb, hsl)
+  commerce  Products, prices, departments
+  company   Company names and catch phrases
+  database  Database engines, columns, types
+  datatype  Basic data types (boolean)
+  date      Dates, timestamps, and time ranges
+  finance   Accounts, currencies, transactions
+  food      Food items, ingredients, descriptions
+  git       Git commits, branches, messages
+  hacker    Hacker-style phrases and abbreviations
+  helpers   Utility methods: pick from arrays, templates, regex
+  image     Placeholder image URLs
+  internet  Emails, URLs, IPs, usernames, passwords
+  location  Addresses, cities, countries, coordinates
+  lorem     Lorem ipsum text generation
+  music     Music genres and instruments
+  number    Integers, floats, binary, hex, bigint
+  person    Names, jobs, bios, genders
+  phone     Phone numbers in various formats
+  science   Chemical elements and scientific units
+  string    UUIDs, alphanumeric, nanoid, and more
+  system    File paths, MIME types, extensions
+  vehicle   Makes, models, VINs, colors
+  word      Random words: nouns, verbs, adjectives
+
+# CD-9, CD-16: list all available modules as structured JSON when --json is passed
+> list-catalog --json
+{"kind":"modules","modules":[{"name":"airline","description":"Airlines, airports, and flight data","methodCount":7},{"name":"animal","description":"Animal types and breeds","methodCount":16},{"name":"book","description":"Books, authors, genres, publishers","methodCount":6},{"name":"color","description":"Colors in various formats (hex, rgb, hsl)","methodCount":11},{"name":"commerce","description":"Products, prices, departments","methodCount":9},{"name":"company","description":"Company names and catch phrases","methodCount":9},{"name":"database","description":"Database engines, columns, types","methodCount":5},{"name":"datatype","description":"Basic data types (boolean)","methodCount":1},{"name":"date","description":"Dates, timestamps, and time ranges","methodCount":11},{"name":"finance","description":"Accounts, currencies, transactions","methodCount":20},{"name":"food","description":"Food items, ingredients, descriptions","methodCount":9},{"name":"git","description":"Git commits, branches, messages","methodCount":5},{"name":"hacker","description":"Hacker-style phrases and abbreviations","methodCount":6},{"name":"helpers","description":"Utility methods: pick from arrays, templates, regex","methodCount":16},{"name":"image","description":"Placeholder image URLs","methodCount":7},{"name":"internet","description":"Emails, URLs, IPs, usernames, passwords","methodCount":21},{"name":"location","description":"Addresses, cities, countries, coordinates","methodCount":20},{"name":"lorem","description":"Lorem ipsum text generation","methodCount":9},{"name":"music","description":"Music genres and instruments","methodCount":4},{"name":"number","description":"Integers, floats, binary, hex, bigint","methodCount":7},{"name":"person","description":"Names, jobs, bios, genders","methodCount":15},{"name":"phone","description":"Phone numbers in various formats","methodCount":2},{"name":"science","description":"Chemical elements and scientific units","methodCount":2},{"name":"string","description":"UUIDs, alphanumeric, nanoid, and more","methodCount":12},{"name":"system","description":"File paths, MIME types, extensions","methodCount":12},{"name":"vehicle","description":"Makes, models, VINs, colors","methodCount":9},{"name":"word","description":"Random words: nouns, verbs, adjectives","methodCount":9}]}
+
+# CD-10, CD-16: list callable methods of a module in text and JSON formats
+> list-catalog airline
+airline (7 methods):
+  aircraftType
+  airline
+  airplane
+  airport
+  flightNumber
+  recordLocator
+  seat
+> list-catalog airline --format json
+{"kind":"methods","module":"airline","description":"Airlines, airports, and flight data","methods":["aircraftType","airline","airplane","airport","flightNumber","recordLocator","seat"]}
+
+# CD-10: exclude callback-only helpers (maybe, multiple) and retain uniqueArray in helpers
+> list-catalog helpers
+helpers (16 methods):
+  arrayElement
+  arrayElements
+  enumValue
+  fake
+  fromRegExp
+  mustache
+  objectEntry
+  objectKey
+  objectValue
+  rangeToNumber
+  replaceCreditCardSymbols
+  replaceSymbols
+  shuffle
+  slugify
+  uniqueArray
+  weightedArrayElement
+
+# CD-11, CD-16: list all supported locale codes in sorted order (JSON)
+> list-catalog --locales --json
+{"kind":"locales","locales":["af_ZA","ar","az","base","bn_BD","cs_CZ","cy","da","de","de_AT","de_CH","dv","el","en","en_AU","en_AU_ocker","en_BORK","en_CA","en_GB","en_GH","en_HK","en_IE","en_IN","en_NG","en_NP","en_US","en_ZA","eo","es","es_MX","fa","fi","fr","fr_BE","fr_CA","fr_CH","fr_LU","fr_SN","he","hr","hu","hy","id_ID","it","ja","ka_GE","ko","ku_ckb","ku_kmr_latin","lv","mk","mn_MN_cyrl","nb_NO","ne","nl","nl_BE","pl","pt_BR","pt_PT","ro","ro_MD","ru","sk","sl_SI","sr_RS_latin","sv","ta_IN","th","tr","uk","ur","uz_UZ_latin","vi","yo_NG","zh_CN","zh_TW","zu_ZA"]}
+
+# CD-1, CD-2, CD-4, D3: refuse unknown modules, prototype keys, conflicting options, and unsupported formats
+> list-catalog fakemod
+error: Unknown module "fakemod".
+> list-catalog toString
+error: Unknown module "toString".
+> list-catalog person --locales
+error: Cannot combine locales listing with a module filter.
+> list-catalog --format yaml
+error: Unknown format "yaml". Available: text, json.
+> list-catalog --unknown-flag
+error: Unknown flag "--unknown-flag".
+> list-catalog -l
+error: Unknown flag "-l".
+> list-catalog --format
+error: Missing value for --format.

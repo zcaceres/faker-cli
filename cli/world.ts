@@ -1,5 +1,6 @@
 import { type ClockMock, createClockMock } from '../src/integrations/clock/mock.ts';
 import { createFakerMock, type FakerMock } from '../src/integrations/faker/mock.ts';
+import { createMetadataMock, type MetadataMock } from '../src/integrations/metadata/mock.ts';
 
 /**
  * The outside world, as the harness plays it: one in-memory mock per external system, each in
@@ -10,9 +11,11 @@ import { createFakerMock, type FakerMock } from '../src/integrations/faker/mock.
 export type World = {
   readonly clock: ClockMock;
   readonly faker: FakerMock;
+  readonly metadata: MetadataMock;
 };
 
 export const createWorld = (): World => ({
   clock: createClockMock(),
   faker: createFakerMock(),
+  metadata: createMetadataMock(),
 });

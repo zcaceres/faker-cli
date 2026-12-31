@@ -1,0 +1,80 @@
+# Keyword search (global, module-scoped, zero matches), strict search refusals, metadata failure isolation, and missing-entry fallback.
+
+# CD-12, CD-16: case-insensitive global keyword search in deterministic plain text and JSON
+> list-catalog --search CREDIT
+Matches for "CREDIT" (4):
+  finance.creditCardCVV             Generates a random credit card CVV.
+  finance.creditCardIssuer          Returns a random credit card issuer.
+  finance.creditCardNumber          Generates a random credit card number.
+  helpers.replaceCreditCardSymbols  Replaces the symbols and patterns in a credit card schema including Luhn checksum.
+> list-catalog --search EMAIL --json
+{"kind":"search","query":"EMAIL","matches":[{"methodPath":"internet.email","description":"Generates an email address using the given person's name as base."},{"methodPath":"internet.exampleEmail","description":"Generates an email address using an example mail provider using the given person's name as base."}]}
+
+# CD-12, CD-16: scope keyword search to a single module
+> list-catalog finance --search credit
+Matches for "credit" in finance (3):
+  finance.creditCardCVV     Generates a random credit card CVV.
+  finance.creditCardIssuer  Returns a random credit card issuer.
+  finance.creditCardNumber  Generates a random credit card number.
+
+# CD-12, CD-16: zero matching methods returns an empty listing rather than an error
+> list-catalog --search zzznomatchzzz
+Matches for "zzznomatchzzz" (0):
+> list-catalog --search zzznomatchzzz --json
+{"kind":"search","query":"zzznomatchzzz","matches":[]}
+
+# CD-2, CD-3, D3: refuse empty/whitespace search queries, locales+search conflict, unknown module scope, and missing flag value
+> list-catalog --search ""
+error: Search query must be non-empty.
+> list-catalog --search "   "
+error: Search query must be non-empty.
+> list-catalog --locales --search email
+error: Cannot combine locales listing with a keyword search.
+> list-catalog fakemod --search email
+error: Unknown module "fakemod".
+> list-catalog --search
+error: Missing value for --search.
+
+# CD-7, CD-8, D26: fail fast on describe and keyword search when metadata fails while keeping non-search list-catalog available
+> metadata fail-next corrupt metadata file
+next metadata read will fail: corrupt metadata file
+> list-catalog airline
+airline (7 methods):
+  aircraftType
+  airline
+  airplane
+  airport
+  flightNumber
+  recordLocator
+  seat
+> describe number.int
+error: Metadata catalog failed: corrupt metadata file
+> metadata fail-next metadata unreadable
+next metadata read will fail: metadata unreadable
+> list-catalog --search email
+error: Metadata catalog failed: metadata unreadable
+> list-catalog --search email
+Matches for "email" (2):
+  internet.email         Generates an email address using the given person's name as base.
+  internet.exampleEmail  Generates an email address using an example mail provider using the given person's name as base.
+
+# CD-15, D26: fall back gracefully to minimal signature info when an individual callable method lacks static metadata
+> metadata omit airline.seat
+omitted metadata for airline.seat
+> describe airline.seat
+airline.seat()
+Returns: unknown
+> describe airline.seat --json
+{"kind":"method","methodPath":"airline.seat","signature":"airline.seat()","description":"","params":[],"returnType":"unknown","examples":[]}
+> reset
+the world is back to its fixtures
+> describe airline.seat
+airline.seat(options?)
+  Generates a random seat.
+Parameters:
+  options (optional): { aircraftType?: AircraftType; }
+Returns: string
+Examples:
+  faker airline.seat  # '22C'
+  faker airline.seat '{"aircraftType":"regional"}'  # '7A'
+  faker airline.seat '{"aircraftType":"widebody"}'  # '42K'

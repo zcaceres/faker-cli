@@ -1,0 +1,118 @@
+# Describing the tool overview, modules, and callable methods in deterministic plain text and structured JSON.
+
+# CD-14, CD-16: describe a module in deterministic plain text and structured JSON
+> describe airline
+airline — Airlines, airports, and flight data
+7 methods:
+  aircraftType()           Returns a random aircraft type.
+  airline()                Generates a random airline.
+  airplane()               Generates a random airplane.
+  airport()                Generates a random airport.
+  flightNumber(options?)   Returns a random flight number.
+  recordLocator(options?)  Generates a random record locator.
+  seat(options?)           Generates a random seat.
+> describe datatype --json
+{"kind":"module","module":"datatype","description":"Basic data types (boolean)","methodCount":1,"methods":[{"name":"boolean","signature":"boolean(options?)","description":"Returns the boolean value true or false."}]}
+
+# CD-15, CD-16: describe a callable method with parameters, return type, summary, and CLI examples
+> describe airline.seat
+airline.seat(options?)
+  Generates a random seat.
+Parameters:
+  options (optional): { aircraftType?: AircraftType; }
+Returns: string
+Examples:
+  faker airline.seat  # '22C'
+  faker airline.seat '{"aircraftType":"regional"}'  # '7A'
+  faker airline.seat '{"aircraftType":"widebody"}'  # '42K'
+> describe airline.seat --format json
+{"kind":"method","methodPath":"airline.seat","signature":"airline.seat(options?)","description":"Generates a random seat.","params":[{"name":"options","type":"{ aircraftType?: AircraftType; }","optional":true}],"returnType":"string","examples":["faker airline.seat  # '22C'","faker airline.seat '{\"aircraftType\":\"regional\"}'  # '7A'","faker airline.seat '{\"aircraftType\":\"widebody\"}'  # '42K'"]}
+
+# CD-15, D10, D25: describe helpers.uniqueArray includes array-only first-argument note and JSON-array example
+> describe helpers.uniqueArray
+helpers.uniqueArray(source, length)
+  Takes an array of strings or function that returns a string and outputs a unique array of strings based on that source.
+Parameters:
+  source: ReadonlyArray<T> | (() => T)
+  length: number
+Returns: T[]
+Note:
+  First argument must be a JSON array (callback functions are not supported).
+Examples:
+  faker helpers.uniqueArray '["Hello","World","Goodbye"]' 2  # ['World', 'Goodbye']
+
+# CD-13, CD-16: describe with no target returns the tool overview
+> describe
+faker — Agent-friendly CLI and MCP server for generating fake data
+27 modules, 260 methods, 77 locales.
+Capabilities:
+  Generate single values  faker person.fullName
+  Generate with args      faker number.int '{"min":1,"max":100}'
+  Structured schemas      faker --schema '{"name":"person.fullName","email":"internet.email"}'
+  Batch generation        faker person.fullName --count 10
+  Streaming NDJSON / CSV  faker person.fullName --count 100 --format ndjson
+  Deterministic output    faker person.fullName --seed 42
+  Locale fallback chains  faker person.firstName --locale de_CH,de
+Discovery:
+  faker --list                 All modules
+  faker --list <module>        Callable methods in a module
+  faker --list --locales       All supported locales
+  faker --describe             Tool overview
+  faker --describe <module>    Module overview with method signatures
+  faker --describe <mod.meth>  Method parameters, return type, and examples
+Modules (27):
+  airline   Airlines, airports, and flight data
+  animal    Animal types and breeds
+  book      Books, authors, genres, publishers
+  color     Colors in various formats (hex, rgb, hsl)
+  commerce  Products, prices, departments
+  company   Company names and catch phrases
+  database  Database engines, columns, types
+  datatype  Basic data types (boolean)
+  date      Dates, timestamps, and time ranges
+  finance   Accounts, currencies, transactions
+  food      Food items, ingredients, descriptions
+  git       Git commits, branches, messages
+  hacker    Hacker-style phrases and abbreviations
+  helpers   Utility methods: pick from arrays, templates, regex
+  image     Placeholder image URLs
+  internet  Emails, URLs, IPs, usernames, passwords
+  location  Addresses, cities, countries, coordinates
+  lorem     Lorem ipsum text generation
+  music     Music genres and instruments
+  number    Integers, floats, binary, hex, bigint
+  person    Names, jobs, bios, genders
+  phone     Phone numbers in various formats
+  science   Chemical elements and scientific units
+  string    UUIDs, alphanumeric, nanoid, and more
+  system    File paths, MIME types, extensions
+  vehicle   Makes, models, VINs, colors
+  word      Random words: nouns, verbs, adjectives
+
+# CD-4, CD-5, CD-6, D3, D10: strict refusals for unknown targets, malformed paths, excluded helpers, and invalid formats
+> describe fakemod
+error: Unknown module "fakemod".
+> describe toString
+error: Unknown module "toString".
+> describe fakemod.firstName
+error: Unknown module "fakemod".
+> describe person.notAMethod
+error: Unknown method "person.notAMethod".
+> describe person.first.name
+error: Invalid target "person.first.name". Expected <module> or <module.method>.
+> describe person.
+error: Invalid target "person.". Expected <module> or <module.method>.
+> describe .firstName
+error: Invalid target ".firstName". Expected <module> or <module.method>.
+> describe helpers.multiple
+error: Method "helpers.multiple" requires a callback function and is not callable.
+> describe helpers.maybe
+error: Method "helpers.maybe" requires a callback function and is not callable.
+> describe --format yaml
+error: Unknown format "yaml". Available: text, json.
+> describe -i
+error: Unknown flag "-i".
+> describe --info
+error: Unknown flag "--info".
+> describe --format
+error: Missing value for --format.
