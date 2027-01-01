@@ -1,0 +1,205 @@
+# Core CLI parsing, meta commands, startup env limits, value generation, and stream hygiene.
+
+# Help and version flags print to stdout with exit 0 and empty stderr (CS-1, CS-2, D27, D31)
+> cli --help
+exit: 0
+stdout: faker - Agent-friendly CLI for @faker-js/faker
+stdout:
+stdout: Usage:
+stdout:   faker <module.method> [args...] [options]
+stdout:   faker --schema <json|file|-> [options]
+stdout:   faker --list [module] [--locales | --search <query>] [--json]
+stdout:   faker --describe [target] [--json]
+stdout:
+stdout: Options:
+stdout:   -n, --count <N>          Generate N values (default: 1)
+stdout:   -s, --seed <N|N,N,...>   Seed for reproducible output
+stdout:   -L, --locale <L|L,...>   Locale fallback chain (default: en)
+stdout:       --ref-date <ISO>     Reference date for date methods (ISO 8601)
+stdout:   -f, --format <FMT>       Generation format: json (default), ndjson, csv
+stdout:       --schema <SRC>       Generate from inline JSON, file path, or stdin (-)
+stdout:   -l, --list [MODULE]      List modules, module methods, locales, or matches
+stdout:       --locales            List supported locale codes (requires --list)
+stdout:       --search <QUERY>     Search methods by keyword (requires --list)
+stdout:       --describe [TARGET]  Describe tool, module, or method
+stdout:       --json               Emit structured JSON for --list or --describe
+stdout:   -v, -V, --version        Show version
+stdout:   -h, --help               Show this help
+stdout:
+stdout: Environment:
+stdout:   FAKER_MAX_COUNT          Maximum batch count (default: 100000)
+stdout:   FAKER_MAX_DEPTH          Maximum schema nesting depth (default: 32)
+stdout:   FAKER_MAX_NODES          Maximum resolved schema nodes (default: 1000000)
+stdout:
+stdout: Use -- before positional arguments that start with -.
+> cli -h
+exit: 0
+stdout: faker - Agent-friendly CLI for @faker-js/faker
+stdout:
+stdout: Usage:
+stdout:   faker <module.method> [args...] [options]
+stdout:   faker --schema <json|file|-> [options]
+stdout:   faker --list [module] [--locales | --search <query>] [--json]
+stdout:   faker --describe [target] [--json]
+stdout:
+stdout: Options:
+stdout:   -n, --count <N>          Generate N values (default: 1)
+stdout:   -s, --seed <N|N,N,...>   Seed for reproducible output
+stdout:   -L, --locale <L|L,...>   Locale fallback chain (default: en)
+stdout:       --ref-date <ISO>     Reference date for date methods (ISO 8601)
+stdout:   -f, --format <FMT>       Generation format: json (default), ndjson, csv
+stdout:       --schema <SRC>       Generate from inline JSON, file path, or stdin (-)
+stdout:   -l, --list [MODULE]      List modules, module methods, locales, or matches
+stdout:       --locales            List supported locale codes (requires --list)
+stdout:       --search <QUERY>     Search methods by keyword (requires --list)
+stdout:       --describe [TARGET]  Describe tool, module, or method
+stdout:       --json               Emit structured JSON for --list or --describe
+stdout:   -v, -V, --version        Show version
+stdout:   -h, --help               Show this help
+stdout:
+stdout: Environment:
+stdout:   FAKER_MAX_COUNT          Maximum batch count (default: 100000)
+stdout:   FAKER_MAX_DEPTH          Maximum schema nesting depth (default: 32)
+stdout:   FAKER_MAX_NODES          Maximum resolved schema nodes (default: 1000000)
+stdout:
+stdout: Use -- before positional arguments that start with -.
+> cli --version
+exit: 0
+stdout: 0.0.0
+> cli -v
+exit: 0
+stdout: 0.0.0
+> cli -V
+exit: 0
+stdout: 0.0.0
+
+# Extra flags or arguments with help/version and bare invocation fail fast (CS-3, CS-4, D3, D27, D31, I4)
+> cli --help person.firstName
+exit: 1
+stderr: Error: Flag "--help" cannot be combined with other flags or arguments.
+> cli --version --json
+exit: 1
+stderr: Error: Flag "--version" cannot be combined with other flags or arguments.
+> cli
+exit: 1
+stderr: Error: No command or method specified. Run "faker --help" for usage.
+
+# Value generation with zero, single, multiple, and -- dash-prefixed arguments (CS-8, D5, D10, D15, D27, I1)
+> cli person.firstName --seed 42
+exit: 0
+stdout: "Nikita"
+> cli number.int {"min":1,"max":10}
+exit: 0
+stdout: 10
+> cli helpers.mustache Hi-{{name}} {"name":"Ada"}
+exit: 0
+stdout: "Hi-Ada"
+> cli helpers.fake -- -literal-{{person.firstName}}
+exit: 0
+stdout: "-literal-Colton"
+
+# Long, equals-form, and short aliases with comma-separated seed/locale, ref-date, and formats (CS-9, D2, D5, D12, D13, D14, D27, I1, I3)
+> cli person.firstName -n 2 --seed=12,34,56 -L de_CH,de -f ndjson
+exit: 0
+stdout: "Didier"
+stdout: "Werner"
+> cli date.past --seed=12345 --ref-date=2025-01-01T00:00:00.000Z
+exit: 0
+stdout: "2024-12-06T05:44:51.004Z"
+> cli airline.airline --count=2 --seed=12345 --format=csv
+exit: 0
+stdout: name,iataCode
+stdout: Vietnam Airlines,VN
+stdout: Delta Air Lines,DL
+> cli helpers.fake "" --format csv
+exit: 0
+stdout:
+> cli helpers.fake "" --count 2 --format csv
+exit: 0
+stdout:
+stdout:
+
+# Startup environment overrides and strict env validation while help/version still succeed (CS-5, CS-10, D3, D9, D21, D29, I4, I7)
+> env set FAKER_MAX_COUNT 2
+FAKER_MAX_COUNT=2
+> cli person.firstName --count 2 --seed 12345
+exit: 0
+stdout: ["Colton","Liana"]
+> cli person.firstName --count 3
+exit: 1
+stderr: Error: Count 3 exceeds maximum allowed (2).
+> env set FAKER_MAX_COUNT 0
+FAKER_MAX_COUNT=0
+> cli person.firstName
+exit: 1
+stderr: Error: Invalid FAKER_MAX_COUNT "0". Must be a positive integer.
+> cli --version
+exit: 0
+stdout: 0.0.0
+> env unset FAKER_MAX_COUNT
+unset FAKER_MAX_COUNT
+> env set FAKER_MAX_DEPTH nope
+FAKER_MAX_DEPTH=nope
+> cli person.firstName
+exit: 1
+stderr: Error: Invalid FAKER_MAX_DEPTH "nope". Must be a positive integer.
+> env unset FAKER_MAX_DEPTH
+unset FAKER_MAX_DEPTH
+> env set FAKER_MAX_NODES -5
+FAKER_MAX_NODES=-5
+> cli person.firstName
+exit: 1
+stderr: Error: Invalid FAKER_MAX_NODES "-5". Must be a positive integer.
+> env unset FAKER_MAX_NODES
+unset FAKER_MAX_NODES
+
+# Strict refusals for unknown flags, dropped --info, missing values, duplicates, mode conflicts, and cross-mode flags (CS-6, CS-7, D3, D23, D27, I4)
+> cli person.firstName --bogus
+exit: 1
+stderr: Error: Unknown flag "--bogus".
+> cli -lh
+exit: 1
+stderr: Error: Unknown flag "-lh".
+> cli --info
+exit: 1
+stderr: Error: Unknown flag "--info".
+> cli person.firstName --count
+exit: 1
+stderr: Error: Missing value for --count.
+> cli person.firstName --count --seed 42
+exit: 1
+stderr: Error: Missing value for --count.
+> cli --list --search --json
+exit: 1
+stderr: Error: Missing value for --search.
+> cli --schema --bogus
+exit: 1
+stderr: Error: Missing value for --schema.
+> cli person.firstName -n 1 --count 2
+exit: 1
+stderr: Error: Duplicate flag "--count".
+> cli person.firstName --schema {"a":1}
+exit: 1
+stderr: Error: Cannot combine --schema with a positional method path.
+> cli --list --describe
+exit: 1
+stderr: Error: Cannot combine --list with --describe.
+> cli --list --seed 42
+exit: 1
+stderr: Error: Flag "--seed" cannot be used with --list.
+> cli person.firstName --json
+exit: 1
+stderr: Error: Flag "--json" cannot be used with value generation.
+> cli --describe --format json
+exit: 1
+stderr: Error: Flag "--format" cannot be used with --describe.
+
+# Domain validation errors and upstream Faker failures emit one stderr line with empty stdout (CS-10, CS-18, D3, D10, D31, I4)
+> cli helpers.multiple
+exit: 1
+stderr: Error: Method "helpers.multiple" requires a callback function and is not callable.
+> faker fail-next simulated cli failure
+next faker execution will fail: simulated cli failure
+> cli person.firstName
+exit: 1
+stderr: Error: person.firstName failed: simulated cli failure

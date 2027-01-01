@@ -1,0 +1,120 @@
+# CLI schema generation from inline JSON, local files, and stdin, with 10 MiB input bounds and startup depth/node limits.
+
+# Inline JSON object schema with generation options and formats (CS-11, D4, D6, D16, D28, I1, I3)
+> cli --schema {"name":"person.firstName","role":"admin"} --seed 12345
+exit: 0
+stdout: {"name":"Colton","role":"admin"}
+> cli --schema {"name":"person.firstName","role":"admin"} --count 2 --seed 12345 --format csv
+exit: 0
+stdout: name,role
+stdout: Colton,admin
+stdout: Liana,admin
+
+# Inline JSON primitive root schemas parse inline without hitting the filesystem (CS-11, D16, D28)
+> cli --schema "\"person.firstName\"" --seed 12345
+exit: 0
+stdout: "Colton"
+> cli --schema 42
+exit: 0
+stdout: 42
+> cli --schema -42
+exit: 0
+stdout: -42
+> cli --schema -1.5
+exit: 0
+stdout: -1.5
+> cli --schema true
+exit: 0
+stdout: true
+> cli --schema null
+exit: 0
+stdout: null
+
+# Local UTF-8 schema file path resolution with generation options (CS-12, D4, D6, D28, I1)
+> fs write user.json {"name":"person.firstName","email":"internet.email"}
+wrote user.json
+> cli --schema user.json --seed 12345 --count 2 --format ndjson
+exit: 0
+stdout: {"name":"Colton","email":"Warren_OKon96@gmail.com"}
+stdout: {"name":"Mafalda","email":"Nakia43@yahoo.com"}
+
+# Standard input schema resolution using exact "-" (CS-12, D4, D6, D28, I1)
+> stdin set {"city":"location.city","tag":"active"}
+stdin set (39 bytes)
+> cli --schema - --seed 12345
+exit: 0
+stdout: {"city":"Fond du Lac","tag":"active"}
+> cli --schema=- --seed 12345
+exit: 0
+stdout: {"city":"Fond du Lac","tag":"active"}
+
+# Malformed inline JSON starting with "{" or "[" reports inline JSON error when no file exists (CS-13, D3, D28, I4)
+> cli --schema "{not-json"
+exit: 1
+stderr: Error: Invalid inline schema JSON. Expected a valid JSON value.
+> cli --schema "[1,2"
+exit: 1
+stderr: Error: Invalid inline schema JSON. Expected a valid JSON value.
+
+# Missing file, unreadable file, and invalid JSON inside a file fail fast with single-line stderr (CS-13, CS-18, D3, D6, D28, I4)
+> cli --schema missing.json
+exit: 1
+stderr: Error: Schema file not found: "missing.json".
+> fs write broken.json {not-json}
+wrote broken.json
+> cli --schema broken.json
+exit: 1
+stderr: Error: Invalid schema JSON in "broken.json". Expected a valid JSON value.
+> fs fail-next permission denied
+next file read will fail: permission denied
+> cli --schema user.json
+exit: 1
+stderr: Error: Failed to read schema file "user.json": permission denied
+
+# Empty stdin, invalid JSON on stdin, and stdin stream read errors fail fast (CS-13, CS-18, D3, D6, D28, I4)
+> stdin set ""
+stdin set (0 bytes)
+> cli --schema -
+exit: 1
+stderr: Error: Empty schema input from stdin. Expected a valid JSON value.
+> stdin set "{bad"
+stdin set (4 bytes)
+> cli --schema -
+exit: 1
+stderr: Error: Invalid schema JSON from stdin. Expected a valid JSON value.
+> stdin fail-next stream aborted
+next stdin read will fail: stream aborted
+> cli --schema -
+exit: 1
+stderr: Error: Failed to read schema input from stdin: stream aborted
+
+# Schema file and stdin inputs exceeding the 10 MiB byte limit fail before JSON parsing (CS-13, D3, D28, I4)
+> fs write-bytes huge.json 10485761
+wrote huge.json (10485761 bytes)
+> cli --schema huge.json
+exit: 1
+stderr: Error: Schema file "huge.json" exceeds maximum input size (10 MiB).
+> stdin set-bytes 10485761
+stdin set (10485761 bytes)
+> cli --schema -
+exit: 1
+stderr: Error: Schema input from stdin exceeds maximum input size (10 MiB).
+
+# Startup FAKER_MAX_DEPTH and FAKER_MAX_NODES limits enforced during CLI schema generation (CS-14, D3, D21, D29, I4, I7)
+> env set FAKER_MAX_DEPTH 2
+FAKER_MAX_DEPTH=2
+> cli --schema {"a":{"b":1}}
+exit: 0
+stdout: {"a":{"b":1}}
+> cli --schema {"a":{"b":{"c":1}}}
+exit: 1
+stderr: Error: Schema exceeds maximum nesting depth (2) at "a.b".
+> env unset FAKER_MAX_DEPTH
+unset FAKER_MAX_DEPTH
+> env set FAKER_MAX_NODES 10
+FAKER_MAX_NODES=10
+> cli --schema {"$repeat":5,"$item":{"$repeat":3,"$item":"word.noun"}}
+exit: 1
+stderr: Error: Schema expansion exceeds maximum resolved nodes (10).
+> env unset FAKER_MAX_NODES
+unset FAKER_MAX_NODES

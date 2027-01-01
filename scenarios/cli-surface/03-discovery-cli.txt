@@ -1,0 +1,182 @@
+# CLI catalog discovery via --list and --describe in deterministic plain text and structured JSON, plus strict refusals and metadata failure hygiene.
+
+# List modules, module methods, locales, and global/scoped keyword search in plain text and JSON (CS-15, D2, D10, D23, D24, D27, D30)
+> cli -l airline
+exit: 0
+stdout: airline (7 methods):
+stdout:   aircraftType
+stdout:   airline
+stdout:   airplane
+stdout:   airport
+stdout:   flightNumber
+stdout:   recordLocator
+stdout:   seat
+> cli --list airline --json
+exit: 0
+stdout: {"kind":"methods","module":"airline","description":"Airlines, airports, and flight data","methods":["aircraftType","airline","airplane","airport","flightNumber","recordLocator","seat"]}
+> cli --list --json
+exit: 0
+stdout: {"kind":"modules","modules":[{"name":"airline","description":"Airlines, airports, and flight data","methodCount":7},{"name":"animal","description":"Animal types and breeds","methodCount":16},{"name":"book","description":"Books, authors, genres, publishers","methodCount":6},{"name":"color","description":"Colors in various formats (hex, rgb, hsl)","methodCount":11},{"name":"commerce","description":"Products, prices, departments","methodCount":9},{"name":"company","description":"Company names and catch phrases","methodCount":9},{"name":"database","description":"Database engines, columns, types","methodCount":5},{"name":"datatype","description":"Basic data types (boolean)","methodCount":1},{"name":"date","description":"Dates, timestamps, and time ranges","methodCount":11},{"name":"finance","description":"Accounts, currencies, transactions","methodCount":20},{"name":"food","description":"Food items, ingredients, descriptions","methodCount":9},{"name":"git","description":"Git commits, branches, messages","methodCount":5},{"name":"hacker","description":"Hacker-style phrases and abbreviations","methodCount":6},{"name":"helpers","description":"Utility methods: pick from arrays, templates, regex","methodCount":16},{"name":"image","description":"Placeholder image URLs","methodCount":7},{"name":"internet","description":"Emails, URLs, IPs, usernames, passwords","methodCount":21},{"name":"location","description":"Addresses, cities, countries, coordinates","methodCount":20},{"name":"lorem","description":"Lorem ipsum text generation","methodCount":9},{"name":"music","description":"Music genres and instruments","methodCount":4},{"name":"number","description":"Integers, floats, binary, hex, bigint","methodCount":7},{"name":"person","description":"Names, jobs, bios, genders","methodCount":15},{"name":"phone","description":"Phone numbers in various formats","methodCount":2},{"name":"science","description":"Chemical elements and scientific units","methodCount":2},{"name":"string","description":"UUIDs, alphanumeric, nanoid, and more","methodCount":12},{"name":"system","description":"File paths, MIME types, extensions","methodCount":12},{"name":"vehicle","description":"Makes, models, VINs, colors","methodCount":9},{"name":"word","description":"Random words: nouns, verbs, adjectives","methodCount":9}]}
+> cli --list --locales --json
+exit: 0
+stdout: {"kind":"locales","locales":["af_ZA","ar","az","base","bn_BD","cs_CZ","cy","da","de","de_AT","de_CH","dv","el","en","en_AU","en_AU_ocker","en_BORK","en_CA","en_GB","en_GH","en_HK","en_IE","en_IN","en_NG","en_NP","en_US","en_ZA","eo","es","es_MX","fa","fi","fr","fr_BE","fr_CA","fr_CH","fr_LU","fr_SN","he","hr","hu","hy","id_ID","it","ja","ka_GE","ko","ku_ckb","ku_kmr_latin","lv","mk","mn_MN_cyrl","nb_NO","ne","nl","nl_BE","pl","pt_BR","pt_PT","ro","ro_MD","ru","sk","sl_SI","sr_RS_latin","sv","ta_IN","th","tr","uk","ur","uz_UZ_latin","vi","yo_NG","zh_CN","zh_TW","zu_ZA"]}
+> cli --list --search EMAIL
+exit: 0
+stdout: Matches for "EMAIL" (2):
+stdout:   internet.email         Generates an email address using the given person's name as base.
+stdout:   internet.exampleEmail  Generates an email address using an example mail provider using the given person's name as base.
+> cli --list=finance --search=credit --json
+exit: 0
+stdout: {"kind":"search","query":"credit","module":"finance","matches":[{"methodPath":"finance.creditCardCVV","description":"Generates a random credit card CVV."},{"methodPath":"finance.creditCardIssuer","description":"Returns a random credit card issuer."},{"methodPath":"finance.creditCardNumber","description":"Generates a random credit card number."}]}
+> cli --list --search zzznomatchzzz --json
+exit: 0
+stdout: {"kind":"search","query":"zzznomatchzzz","matches":[]}
+
+# Describe tool overview, module, and method in deterministic plain text and JSON (CS-16, D2, D10, D23, D25, D27, D30)
+> cli --describe
+exit: 0
+stdout: faker — Agent-friendly CLI and MCP server for generating fake data
+stdout: 27 modules, 260 methods, 77 locales.
+stdout: Capabilities:
+stdout:   Generate single values  faker person.fullName
+stdout:   Generate with args      faker number.int '{"min":1,"max":100}'
+stdout:   Structured schemas      faker --schema '{"name":"person.fullName","email":"internet.email"}'
+stdout:   Batch generation        faker person.fullName --count 10
+stdout:   Streaming NDJSON / CSV  faker person.fullName --count 100 --format ndjson
+stdout:   Deterministic output    faker person.fullName --seed 42
+stdout:   Locale fallback chains  faker person.firstName --locale de_CH,de
+stdout: Discovery:
+stdout:   faker --list                 All modules
+stdout:   faker --list <module>        Callable methods in a module
+stdout:   faker --list --locales       All supported locales
+stdout:   faker --describe             Tool overview
+stdout:   faker --describe <module>    Module overview with method signatures
+stdout:   faker --describe <mod.meth>  Method parameters, return type, and examples
+stdout: Modules (27):
+stdout:   airline   Airlines, airports, and flight data
+stdout:   animal    Animal types and breeds
+stdout:   book      Books, authors, genres, publishers
+stdout:   color     Colors in various formats (hex, rgb, hsl)
+stdout:   commerce  Products, prices, departments
+stdout:   company   Company names and catch phrases
+stdout:   database  Database engines, columns, types
+stdout:   datatype  Basic data types (boolean)
+stdout:   date      Dates, timestamps, and time ranges
+stdout:   finance   Accounts, currencies, transactions
+stdout:   food      Food items, ingredients, descriptions
+stdout:   git       Git commits, branches, messages
+stdout:   hacker    Hacker-style phrases and abbreviations
+stdout:   helpers   Utility methods: pick from arrays, templates, regex
+stdout:   image     Placeholder image URLs
+stdout:   internet  Emails, URLs, IPs, usernames, passwords
+stdout:   location  Addresses, cities, countries, coordinates
+stdout:   lorem     Lorem ipsum text generation
+stdout:   music     Music genres and instruments
+stdout:   number    Integers, floats, binary, hex, bigint
+stdout:   person    Names, jobs, bios, genders
+stdout:   phone     Phone numbers in various formats
+stdout:   science   Chemical elements and scientific units
+stdout:   string    UUIDs, alphanumeric, nanoid, and more
+stdout:   system    File paths, MIME types, extensions
+stdout:   vehicle   Makes, models, VINs, colors
+stdout:   word      Random words: nouns, verbs, adjectives
+> cli --describe datatype --json
+exit: 0
+stdout: {"kind":"module","module":"datatype","description":"Basic data types (boolean)","methodCount":1,"methods":[{"name":"boolean","signature":"boolean(options?)","description":"Returns the boolean value true or false."}]}
+> cli --describe airline.seat
+exit: 0
+stdout: airline.seat(options?)
+stdout:   Generates a random seat.
+stdout: Parameters:
+stdout:   options (optional): { aircraftType?: AircraftType; }
+stdout: Returns: string
+stdout: Examples:
+stdout:   faker airline.seat  # '22C'
+stdout:   faker airline.seat '{"aircraftType":"regional"}'  # '7A'
+stdout:   faker airline.seat '{"aircraftType":"widebody"}'  # '42K'
+> cli --describe=airline.seat --json
+exit: 0
+stdout: {"kind":"method","methodPath":"airline.seat","signature":"airline.seat(options?)","description":"Generates a random seat.","params":[{"name":"options","type":"{ aircraftType?: AircraftType; }","optional":true}],"returnType":"string","examples":["faker airline.seat  # '22C'","faker airline.seat '{\"aircraftType\":\"regional\"}'  # '7A'","faker airline.seat '{\"aircraftType\":\"widebody\"}'  # '42K'"]}
+> cli --describe helpers.uniqueArray
+exit: 0
+stdout: helpers.uniqueArray(source, length)
+stdout:   Takes an array of strings or function that returns a string and outputs a unique array of strings based on that source.
+stdout: Parameters:
+stdout:   source: ReadonlyArray<T> | (() => T)
+stdout:   length: number
+stdout: Returns: T[]
+stdout: Note:
+stdout:   First argument must be a JSON array (callback functions are not supported).
+stdout: Examples:
+stdout:   faker helpers.uniqueArray '["Hello","World","Goodbye"]' 2  # ['World', 'Goodbye']
+
+# Strict refusals for standalone modifiers, extra args, invalid targets, excluded helpers, empty search, and metadata failures (CS-17, CS-18, D3, D10, D24, D25, D26, D27, D30, I4)
+> cli --locales
+exit: 1
+stderr: Error: Flag "--locales" requires --list.
+> cli --search email
+exit: 1
+stderr: Error: Flag "--search" requires --list.
+> cli --list person extra
+exit: 1
+stderr: Error: Unexpected argument "extra".
+> cli --describe person extra
+exit: 1
+stderr: Error: Unexpected argument "extra".
+> cli --list fakemod
+exit: 1
+stderr: Error: Unknown module "fakemod".
+> cli --list person --locales
+exit: 1
+stderr: Error: Cannot combine locales listing with a module filter.
+> cli --list --locales --search email
+exit: 1
+stderr: Error: Cannot combine locales listing with a keyword search.
+> cli --list --search ""
+exit: 1
+stderr: Error: Search query must be non-empty.
+> cli --list --search "   "
+exit: 1
+stderr: Error: Search query must be non-empty.
+> cli --describe fakemod
+exit: 1
+stderr: Error: Unknown module "fakemod".
+> cli --describe person.notAMethod
+exit: 1
+stderr: Error: Unknown method "person.notAMethod".
+> cli --describe person.first.name
+exit: 1
+stderr: Error: Invalid target "person.first.name". Expected <module> or <module.method>.
+> cli --describe helpers.multiple
+exit: 1
+stderr: Error: Method "helpers.multiple" requires a callback function and is not callable.
+> cli --describe helpers.maybe
+exit: 1
+stderr: Error: Method "helpers.maybe" requires a callback function and is not callable.
+
+# Metadata catalog failures keep non-search --list working while failing --describe and --search cleanly (CS-17, CS-18, D26, I4)
+> metadata fail-next corrupt metadata file
+next metadata read will fail: corrupt metadata file
+> cli --list airline
+exit: 0
+stdout: airline (7 methods):
+stdout:   aircraftType
+stdout:   airline
+stdout:   airplane
+stdout:   airport
+stdout:   flightNumber
+stdout:   recordLocator
+stdout:   seat
+> cli --describe number.int
+exit: 1
+stderr: Error: Metadata catalog failed: corrupt metadata file
+> metadata fail-next metadata unreadable
+next metadata read will fail: metadata unreadable
+> cli --list --search email
+exit: 1
+stderr: Error: Metadata catalog failed: metadata unreadable
+> metadata omit airline.seat
+omitted metadata for airline.seat
+> cli --describe airline.seat --json
+exit: 0
+stdout: {"kind":"method","methodPath":"airline.seat","signature":"airline.seat()","description":"","params":[],"returnType":"unknown","examples":[]}
