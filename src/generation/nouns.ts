@@ -8,11 +8,13 @@ export type OutputFormat = 'json' | 'ndjson' | 'csv';
 
 export const OUTPUT_FORMATS: readonly OutputFormat[] = ['json', 'ndjson', 'csv'];
 
-export const DEFAULT_CLI_MAX_COUNT = 100_000;
-export const DEFAULT_MCP_MAX_COUNT = 1_000;
-export const DEFAULT_MAX_DEPTH = 32;
-export const DEFAULT_CLI_MAX_NODES = 1_000_000;
-export const DEFAULT_MCP_MAX_NODES = 50_000;
+export {
+  DEFAULT_CLI_MAX_COUNT,
+  DEFAULT_CLI_MAX_NODES,
+  DEFAULT_MAX_DEPTH,
+  DEFAULT_MCP_MAX_COUNT,
+  DEFAULT_MCP_MAX_NODES,
+} from '../shared/limits.ts';
 
 export type Catalog = {
   readonly modules: Readonly<Record<string, readonly string[]>>;
