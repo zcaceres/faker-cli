@@ -11,7 +11,7 @@ Each journey's user-visible behavior lives in its acceptance criteria, which ref
 - **Value generation:** CLI users, MCP clients, and library callers invoke any callable Faker method path with arguments, determinism controls, locale chains, count caps, and safe serialization ([acceptance criteria](docs/journeys/value-generation/acceptance-criteria.md)).
 - **Schema generation:** CLI users, MCP clients, and library callers resolve recursive schema templates with strict reference validation, literal handling, array repetition, cross-field references, and nesting-depth bounds ([acceptance criteria](docs/journeys/schema-generation/acceptance-criteria.md)).
 - **Catalog discovery:** CLI users, MCP clients, and library callers list available modules, methods, and locales, run keyword searches, and inspect tool, module, and method descriptions from resilient static metadata in deterministic plain text or structured JSON ([acceptance criteria](docs/journeys/catalog-discovery/acceptance-criteria.md)).
-- **CLI surface:** CLI users run the `faker` executable with strict fail-fast flag and argument parsing, file or stdin schema loading, configurable count caps, dual text/JSON output, and clean stdout/stderr exit behavior *(planned)*.
+- **CLI surface:** CLI users run the `faker` executable with strict fail-fast flag and argument parsing, file or stdin schema loading, configurable count/depth/node caps, dual text/JSON output, and clean stdout/stderr exit behavior ([acceptance criteria](docs/journeys/cli-surface/acceptance-criteria.md)).
 - **MCP server:** MCP clients invoke the compact four-tool `faker-mcp` server over stdio or stateless Streamable HTTP with `outputSchema`, `structuredContent`, text blocks, and strict `isError: true` separation *(planned)*.
 - **Library and distribution:** Library callers import typed TypeScript APIs under Node.js 22 LTS and Bun, packaged for npm with `faker` and `faker-mcp` binaries plus optional standalone compiled binaries and Homebrew distribution *(planned)*.
 
@@ -75,6 +75,7 @@ behavior rather than as a `D#`.
 | Faker engine (`@faker-js/faker` v10) | Built-in modules, locale dictionaries (`allFakers`, `allLocales`), PRNG seeding (`number \| number[]`), reference-date anchoring, and method execution | D5, D8, D10 |
 | Metadata catalog | Pre-generated static method metadata (parameters, types, return types, descriptions, examples) extracted from `@faker-js/faker` TypeScript definitions | D2, D10 |
 | Local filesystem and standard streams | Reading CLI schema files and `stdin` (`-`) when invoked from the CLI; never used by MCP | D6, I6 |
+| Process environment | Reading startup limit environment variables (`FAKER_MAX_COUNT`, `FAKER_MAX_DEPTH`, `FAKER_MAX_NODES`) | D9, D21, D29 |
 | MCP transport | JSON-RPC message transport over stdio and stateless Streamable HTTP for MCP tool registration, invocation, and structured responses | D1, D2, D3, D11 |
 
 ## Functional Requirements
@@ -90,7 +91,7 @@ behavior rather than as a `D#`.
 
 - Resolve recursive schema templates containing Faker method references (including multi-argument string calls and structured call objects), backslash-escaped literals, nested objects and arrays, per-field array repetition, and cross-field references while passing ordinary JSON-compatible values through as literals and rejecting non-JSON programmatic values strictly (D4, D5, D16, D17, D18, D22).
 - Validate any string matching a known module prefix (`<module>.<rest>`) or malformed call syntax strictly and fail fast on unknown methods or invalid arguments instead of silently returning a literal (D3, D4).
-- Enforce a maximum schema nesting depth bound (default `32`, overridable via `FAKER_MAX_DEPTH`) and per-request repetition and resolved-node caps to prevent runaway recursion or combinatorial expansion (D9, D21, I7).
+- Enforce a maximum schema nesting depth bound (default `32`, overridable via `FAKER_MAX_DEPTH`) and per-request repetition and resolved-node caps (overridable via `FAKER_MAX_NODES`) to prevent runaway recursion or combinatorial expansion (D9, D21, D29, I7).
 - Accept schema templates from inline JSON, local file paths, or `stdin` (`-`) on the CLI, and accept inline structured schema data only on MCP with zero filesystem reads (D6, I6).
 
 ### Catalog discovery
@@ -103,13 +104,13 @@ behavior rather than as a `D#`.
 
 - Expose one shared functional core across the `faker` CLI binary, the `faker-mcp` stdio MCP server, the `faker-mcp --http` stateless Streamable HTTP MCP server, and programmatic TypeScript library exports (D1, D7, U3).
 - Expose a compact four-tool MCP surface (`generate`, `generate_schema`, `list_catalog`, `describe` or equivalent canonical names finalized in the MCP journey) where every tool declares an `outputSchema` and returns both `structuredContent` and backward-compatible text content blocks on success (D2, D11).
-- Reject unknown flags, extra positional arguments, invalid option values, invalid `FAKER_MAX_COUNT` startup configuration, and unknown modules or methods immediately across all surfaces (D3, D9).
+- Reject unknown flags, extra positional arguments, invalid option values, conflicting CLI modes or duplicate flags, invalid startup limit environment variables (`FAKER_MAX_COUNT`, `FAKER_MAX_DEPTH`, `FAKER_MAX_NODES`), and unknown modules or methods immediately across all surfaces (D3, D9, D27, D29).
 
 ## Non-Functional Requirements
 
 - **Runtime and packaging:** Support Node.js 22 LTS and Bun, published to npm with `faker` and `faker-mcp` binaries and TypeScript library exports, while preserving optional standalone compiled binaries via `bun build --compile` and Homebrew distribution (D7).
 - **Determinism and isolation:** Construct an isolated Faker instance per request from that request's options so concurrent and sequential calls never share or leak mutable PRNG, locale, or reference-date state (D8, I1, I2).
-- **Resource bounds:** Cap batch counts via `FAKER_MAX_COUNT` with safe defaults of `100,000` for CLI and library and `1,000` for MCP, cap schema nesting depth via `FAKER_MAX_DEPTH` (default `32`), and bound per-request total resolved schema nodes (`1,000,000` CLI/library, `50,000` MCP) (D9, D21, I7).
+- **Resource bounds:** Cap batch counts via `FAKER_MAX_COUNT` with safe defaults of `100,000` for CLI and library and `1,000` for MCP, cap schema nesting depth via `FAKER_MAX_DEPTH` (default `32`), and bound per-request total resolved schema nodes via `FAKER_MAX_NODES` (defaults `1,000,000` CLI/library, `50,000` MCP) (D9, D21, D29, I7).
 - **Stream and protocol hygiene:** Keep CLI `stdout` strictly free of error output (single concise error line to `stderr` with exit code `1`), keep MCP stdio `stdout` strictly free of non-JSON-RPC output, and omit `structuredContent` on every MCP `isError: true` response (D2, D3, I4, I5).
 - **MCP filesystem security:** Prohibit all local filesystem reads from MCP tool handlers across both stdio and stateless Streamable HTTP transports (D6, I6).
 
@@ -225,7 +226,7 @@ question is resolved.
 
 ### D21. Schema nesting depth and expansion bounds
 
-- **Decided (2026-12-30):** Schema templates enforce a maximum nesting depth defaulting to `32`, configurable via `FAKER_MAX_DEPTH` (failing fast on invalid startup values like `FAKER_MAX_COUNT`). Each `$repeat` count must be a non-negative safe integer up to the active `maxCount` (with `0 <= min <= max` for ranges), and schema resolution enforces a per-request total resolved-node cap defaulting to `1,000,000` on CLI/library and `50,000` on MCP. To prevent DAG or string-doubling amplification, copied or interpolated object/array subtrees count against the resolved-node cap and cumulative interpolated string output is bounded proportionally to `maxNodes` (`64` characters per node, `I7`).
+- **Decided (2026-12-30):** Schema templates enforce a maximum nesting depth defaulting to `32`, configurable via `FAKER_MAX_DEPTH` (failing fast on invalid startup values like `FAKER_MAX_COUNT`). Each `$repeat` count must be a non-negative safe integer up to the active `maxCount` (with `0 <= min <= max` for ranges), and schema resolution enforces a per-request total resolved-node cap defaulting to `1,000,000` on CLI/library and `50,000` on MCP, configurable via `FAKER_MAX_NODES` (see D29). To prevent DAG or string-doubling amplification, copied or interpolated object/array subtrees count against the resolved-node cap and cumulative interpolated string output is bounded proportionally to `maxNodes` (`64` characters per node, `I7`).
 
 ### D22. Strict JSON-only schema templates
 
@@ -246,6 +247,26 @@ question is resolved.
 ### D26. Resilient static metadata extraction and parity
 
 - **Decided (2026-12-31):** Static method metadata is extracted from `@faker-js/faker` TypeScript definitions resolved dynamically from package exports rather than hardcoded chunk hashes, and verified for parity against all callable runtime catalog methods in automated tests. If a callable runtime method ever lacks a static entry in a loaded metadata catalog, discovery falls back gracefully to minimal signature info; if the metadata catalog source itself is unavailable or corrupt, `describe` and keyword search fail fast with a concise single-line error (D3).
+
+### D27. CLI flag syntax, short aliases, and strict mode validation
+
+- **Decided (2026-12-31):** The `faker` CLI supports long flags (`--flag value` and `--flag=value`), legacy short aliases (`-n` for `--count`, `-s` for `--seed`, `-L` for `--locale`, `-f` for `--format`, `-l` for `--list`, `-h` for `--help`, and `-v`/`-V` for `--version`, taking space-separated values rather than bundled short flags), discovery flags (`--locales`, `--search`, `--json`), and the `--` end-of-options separator so negative numbers or dash-prefixed method arguments pass through positionally. Multi-locale chains and multi-integer seeds are passed as comma-separated single values (`--locale de,fr`, `--seed 1,2,3`), `--format` (`-f`) is restricted to generation (`json|ndjson|csv`), and `--json` is restricted to discovery (`--list`, `--describe`). Mode conflicts (such as `--schema` with a positional method path or `--list` with `--describe`), cross-mode flags, duplicate flags, unknown flags, and any extra flags or arguments alongside `--help` or `--version` fail fast (D3).
+
+### D28. CLI schema source resolution and input bounds
+
+- **Decided (2026-12-31):** On the CLI, `--schema <source>` reads UTF-8 JSON from `stdin` when `<source>` is exact `-`. Otherwise it parses `<source>` as inline JSON first (supporting any valid JSON root value per D16), falling back to reading `<source>` as a local file path and parsing its UTF-8 contents as JSON when inline parsing fails—while reporting a concise inline JSON error when malformed text starts with `{` or `[` and no file exists at that path. File and `stdin` schema reads enforce a 10 MiB byte-size limit before JSON parsing, and oversized inputs, empty `stdin`, missing or unreadable files, directories, stream read errors, and invalid JSON all fail fast (D3, D6).
+
+### D29. CLI startup environment limit configuration
+
+- **Decided (2026-12-31):** The CLI validates `FAKER_MAX_COUNT` (default `100,000`), `FAKER_MAX_DEPTH` (default `32`), and `FAKER_MAX_NODES` (default `1,000,000`) strictly as positive base-10 safe integers at startup for every command except `--help` and `--version`, failing fast on invalid values before executing generation or discovery (D3, D9, D21, I7).
+
+### D30. CLI discovery flags and optional target parsing
+
+- **Decided (2026-12-31):** On the CLI, `--list` (`-l`) accepts an optional module target and optional `--locales` or `--search <query>` modifiers (including module-scoped `--list <module> --search <query>`), while `--describe` accepts an optional `<module>` or `<module.method>` target. Both `--locales` and `--search` require `--list` (failing fast if used standalone), and when the token immediately following `--list` or `--describe` starts with `-` it is parsed as the next flag rather than a target so combinations like `--list --json` and `--describe --json` work naturally (D2, D3, D23, D24, D25).
+
+### D31. CLI bare invocation, help/version, and stderr error format
+
+- **Decided (2026-12-31):** Running bare `faker` with no arguments fails fast with exit code `1`, empty `stdout`, and a concise single-line `Error:` message on `stderr` directing the user to `--help`. Every CLI failure writes `Error: <single-line message>` (with any embedded line breaks flattened) to `stderr`, leaves `stdout` empty, and exits with code `1`, while `--help` and `--version` write deterministic text to `stdout` and exit with code `0` (D3, I4).
 
 ## Undecided Questions
 
