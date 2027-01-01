@@ -7,6 +7,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "cli": "node --disable-warning=ExperimentalWarning src/bin/faker.ts",
     "harness": "node --disable-warning=ExperimentalWarning cli/main.ts",
     "generate-metadata": "node --disable-warning=ExperimentalWarning scripts/generate-metadata.ts",
     "test": "vitest run",
