@@ -1,5 +1,7 @@
 import { type ClockMock, createClockMock } from '../src/integrations/clock/mock.ts';
+import { createEnvMock, type EnvMock } from '../src/integrations/env/mock.ts';
 import { createFakerMock, type FakerMock } from '../src/integrations/faker/mock.ts';
+import { createIoMock, type IoMock } from '../src/integrations/io/mock.ts';
 import { createMetadataMock, type MetadataMock } from '../src/integrations/metadata/mock.ts';
 
 /**
@@ -10,12 +12,16 @@ import { createMetadataMock, type MetadataMock } from '../src/integrations/metad
  */
 export type World = {
   readonly clock: ClockMock;
+  readonly env: EnvMock;
   readonly faker: FakerMock;
+  readonly io: IoMock;
   readonly metadata: MetadataMock;
 };
 
 export const createWorld = (): World => ({
   clock: createClockMock(),
+  env: createEnvMock(),
   faker: createFakerMock(),
+  io: createIoMock(),
   metadata: createMetadataMock(),
 });
