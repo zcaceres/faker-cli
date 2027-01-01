@@ -49,3 +49,15 @@ export const parseMaxDepthEnv = (raw: string | undefined, fallback: number): Res
   }
   return ok(parsed);
 };
+
+/**
+ * Parses the FAKER_MAX_NODES environment variable strictly with a surface-specific fallback when unset (D3, D21, D29).
+ */
+export const parseMaxNodesEnv = (raw: string | undefined, fallback: number): Result<number, string> => {
+  if (raw === undefined) return ok(fallback);
+  const parsed = parseBase10SafeInt(raw);
+  if (parsed === undefined || parsed < 1) {
+    return err(`Invalid FAKER_MAX_NODES "${sanitizeInline(raw)}". Must be a positive integer.`);
+  }
+  return ok(parsed);
+};

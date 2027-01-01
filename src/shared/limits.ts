@@ -1,0 +1,6 @@
+export const DEFAULT_CLI_MAX_COUNT = 100_000;
+export const DEFAULT_MCP_MAX_COUNT = 1_000;
+export const DEFAULT_MAX_DEPTH = 32;
+export const DEFAULT_CLI_MAX_NODES = 1_000_000;
+export const DEFAULT_MCP_MAX_NODES = 50_000;
+export const MAX_SCHEMA_INPUT_BYTES = 10 * 1024 * 1024;

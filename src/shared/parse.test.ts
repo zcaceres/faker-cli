@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { parseMaxCountEnv, parseMaxDepthEnv, parseTextArgument } from './parse.ts';
+import { parseMaxCountEnv, parseMaxDepthEnv, parseMaxNodesEnv, parseTextArgument } from './parse.ts';
 
 describe('parseTextArgument (D15)', () => {
   it('parses valid JSON objects, arrays, numbers, booleans, null, and quoted strings', () => {
@@ -132,6 +132,49 @@ describe('parseMaxDepthEnv (D21)', () => {
     await fc.assert(
       fc.property(invalidEnvArb, (bad) => {
         expect(parseMaxDepthEnv(bad, 32).ok).toBe(false);
+      }),
+      { numRuns: 150 },
+    );
+  });
+});
+
+describe('parseMaxNodesEnv (D21, D29)', () => {
+  it('parses FAKER_MAX_NODES strictly with fallback when unset', () => {
+    expect(parseMaxNodesEnv(undefined, 1_000_000)).toEqual({ ok: true, value: 1_000_000 });
+    expect(parseMaxNodesEnv('50000', 1_000_000)).toEqual({ ok: true, value: 50_000 });
+    for (const bad of ['', '0', '-5', '2.5', 'abc', '0x10', '9007199254740993']) {
+      expect(parseMaxNodesEnv(bad, 1_000_000)).toEqual({
+        ok: false,
+        error: `Invalid FAKER_MAX_NODES "${bad}". Must be a positive integer.`,
+      });
+    }
+    expect(parseMaxNodesEnv('10\r\n20', 1_000_000)).toEqual({
+      ok: false,
+      error: 'Invalid FAKER_MAX_NODES "10\\r\\n20". Must be a positive integer.',
+    });
+  });
+
+  it('D29 property: positive base-10 safe integers succeed while invalid strings fail', async () => {
+    await fc.assert(
+      fc.property(fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER }), (n) => {
+        expect(parseMaxNodesEnv(String(n), 1_000_000)).toEqual({ ok: true, value: n });
+      }),
+      { numRuns: 150 },
+    );
+
+    const invalidEnvArb = fc.oneof(
+      fc.integer({ min: -100_000, max: 0 }).map(String),
+      fc
+        .double({ noNaN: true, noDefaultInfinity: true })
+        .filter((n) => !Number.isInteger(n))
+        .map(String),
+      fc.integer({ min: 1, max: 100_000 }).map((n) => `0x${n.toString(16)}`),
+      fc.constantFrom('', ' ', 'NaN', 'Infinity', 'abc', '1e3', '+100', ' 100', '100 '),
+    );
+
+    await fc.assert(
+      fc.property(invalidEnvArb, (bad) => {
+        expect(parseMaxNodesEnv(bad, 1_000_000).ok).toBe(false);
       }),
       { numRuns: 150 },
     );
